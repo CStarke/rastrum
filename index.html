@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quire · Sound Test</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="appbar">
+      <h1>Quire</h1>
+      <div class="global-controls">
+        <label>Hall <input id="reverb" class="groove" type="range" min="0" max="1.5" step="0.05" value="1" /></label>
+        <label>Volume <input id="volume" class="groove" type="range" min="-40" max="0" step="1" value="-14" /></label>
+      </div>
+    </header>
+
+    <main>
+      <aside>
+        <nav id="instruments"></nav>
+      </aside>
+
+      <section class="workspace">
+        <div class="section">
+          <h2 class="gilt-heading"><span>Instrument</span></h2>
+          <div class="card">
+            <h3 id="inst-name" class="display">Pick an instrument</h3>
+            <p id="status" class="status"></p>
+
+            <div class="row">
+              <span class="label">Articulation</span>
+              <div id="articulations" class="chips"></div>
+            </div>
+            <div class="row">
+              <span class="label">Dynamic</span>
+              <div id="dynamics" class="chips"></div>
+            </div>
+            <div class="row">
+              <span class="label">Try it</span>
+              <div class="chips">
+                <button id="play-scale" class="chip">Play a scale</button>
+                <button id="play-dynamics" class="chip">pp → ff on one note</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <h2 class="gilt-heading"><span id="kb-title">Keyboard</span></h2>
+          <div class="card">
+            <div id="keyboard" class="keyboard"></div>
+            <p class="hint" id="kb-hint">Click keys, or use your computer keyboard: <kbd>A</kbd>–<kbd>K</kbd> white keys, <kbd>W E T Y U</kbd> black keys, <kbd>Z</kbd>/<kbd>X</kbd> octave down/up. Dimmed keys are outside the instrument's range.</p>
+          </div>
+        </div>
+
+        <div class="section">
+          <h2 class="gilt-heading"><span>Full Orchestra</span></h2>
+          <div class="card demo">
+            <p>A short chorale for strings, winds, brass, harp and percussion, to hear the sections together in the hall.</p>
+            <button id="play-demo" class="filled">▶ Play orchestra demo</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

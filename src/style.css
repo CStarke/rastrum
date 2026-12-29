@@ -1,0 +1,319 @@
+/* Visual language shared with Vellum: an old private library, kept quiet.
+   Warm flat browns, thin gilt rules, brass, all-serif type. */
+
+@font-face { font-family: 'ZillaSlab'; src: url('/fonts/Zilla_Slab/ZillaSlab-Regular.ttf'); font-weight: 400; }
+@font-face { font-family: 'ZillaSlab'; src: url('/fonts/Zilla_Slab/ZillaSlab-Medium.ttf'); font-weight: 500; }
+@font-face { font-family: 'ZillaSlab'; src: url('/fonts/Zilla_Slab/ZillaSlab-SemiBold.ttf'); font-weight: 600; }
+@font-face { font-family: 'ZillaSlab'; src: url('/fonts/Zilla_Slab/ZillaSlab-Bold.ttf'); font-weight: 700; }
+@font-face { font-family: 'JosefinSlab'; src: url('/fonts/Josefin_Slab/JosefinSlab-Regular.ttf'); font-weight: 400; }
+@font-face { font-family: 'JosefinSlab'; src: url('/fonts/Josefin_Slab/JosefinSlab-Medium.ttf'); font-weight: 500; }
+@font-face { font-family: 'JosefinSlab'; src: url('/fonts/Josefin_Slab/JosefinSlab-SemiBold.ttf'); font-weight: 600; }
+@font-face { font-family: 'JosefinSlab'; src: url('/fonts/Josefin_Slab/JosefinSlab-Bold.ttf'); font-weight: 700; }
+
+:root {
+  /* VellumPalette */
+  --bg: #1a130e;
+  --surface: #241b15;
+  --surface-elevated: #2d221a;
+  --hairline: #46362a;
+  --text: #ede3d0;
+  --text-secondary: #b3a28c;
+  --text-muted: #857562;
+  --accent: #c8994f; /* amber */
+  --gilt: #d1ab6b; /* giltFor(accent) */
+  --brass-rim: #694d27; /* brassRim(accent) */
+  --radius: 4px;
+
+  font-family: 'ZillaSlab', Georgia, serif;
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button { font-family: inherit; }
+
+.display,
+h1 {
+  font-family: 'JosefinSlab', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.1px;
+  margin: 0;
+}
+
+/* ---------- App bar ---------- */
+
+.appbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 24px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--hairline);
+}
+.appbar h1 { font-size: 26px; }
+
+.global-controls { display: flex; gap: 24px; font-size: 13px; color: var(--text-secondary); }
+.global-controls label { display: flex; align-items: center; gap: 10px; }
+
+main { display: grid; grid-template-columns: 230px 1fr; min-height: calc(100vh - 63px); }
+
+/* ---------- Sidebar ---------- */
+
+aside {
+  border-right: 1px solid var(--hairline);
+  padding: 8px 0 24px;
+  overflow-y: auto;
+}
+aside .gilt-heading { margin: 18px 16px 6px; }
+aside button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: none;
+  padding: 7px 18px;
+  font-size: 15px;
+  cursor: pointer;
+  color: var(--text);
+}
+aside button:hover { color: var(--accent); }
+aside button.active {
+  color: var(--accent);
+  font-weight: 600;
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* ---------- Gilt heading: small gilt capitals with a rule running to the edge ---------- */
+
+.gilt-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 8px 4px;
+  font-family: 'JosefinSlab', Georgia, serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.gilt-heading::after {
+  content: '';
+  flex: 1;
+  min-width: 24px;
+  height: 1px;
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 45%, transparent), transparent);
+}
+
+/* ---------- Bookplate card: plain edge, thin gilt rule just inside ---------- */
+
+.workspace { padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 24px; min-width: 0; max-width: 1100px; }
+
+.card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+  padding: 18px 20px;
+}
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid color-mix(in srgb, var(--gilt) 32%, transparent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.card h3 { font-size: 24px; }
+.status {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  margin: 4px 0 14px;
+  min-height: 1em;
+}
+
+.row { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.label { width: 92px; font-size: 13px; color: var(--text-secondary); flex-shrink: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- Chips (Vellum's preset chips) ---------- */
+
+.chip,
+.chips button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--surface-elevated);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.chip:hover,
+.chips button:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--hairline)); }
+.chips button.active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+.chips button.dyn { font-style: italic; font-weight: 700; min-width: 46px; }
+button:disabled { opacity: 0.45; cursor: default; }
+
+/* ---------- Filled brass button ---------- */
+
+.filled {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 1px solid var(--brass-rim);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.filled:hover:not(:disabled) { filter: brightness(1.08); }
+.filled:disabled { border-color: transparent; }
+
+.demo { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.demo p { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.45; }
+
+/* ---------- Slider: a dark groove with a gilt line and a brass knob ---------- */
+
+input.groove {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 130px;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+  --fill: 50%;
+}
+input.groove::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 2px;
+  background:
+    linear-gradient(var(--accent), var(--accent)) 1.4px 1.4px / calc(var(--fill) - 1.4px) calc(100% - 2.8px) no-repeat,
+    #0c0805;
+  box-shadow: 0 1px 0 #5a4232;
+}
+input.groove::-moz-range-track {
+  height: 5px;
+  border-radius: 2px;
+  background: #0c0805;
+  box-shadow: 0 1px 0 #5a4232;
+}
+input.groove::-moz-range-progress { height: 2.2px; background: var(--accent); }
+input.groove::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--accent) 0 30%, color-mix(in srgb, var(--brass-rim) 50%, transparent) 31% 40%, var(--accent) 41%);
+  border: 1px solid var(--brass-rim);
+  box-shadow: 0 1.5px 0.5px rgba(0, 0, 0, 0.5);
+}
+input.groove::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--accent) 0 30%, color-mix(in srgb, var(--brass-rim) 50%, transparent) 31% 40%, var(--accent) 41%);
+  border: 1px solid var(--brass-rim);
+  box-shadow: 0 1.5px 0.5px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- Keyboard: ivory and ebony ---------- */
+
+.keyboard {
+  position: relative;
+  height: 134px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  user-select: none;
+  border-radius: var(--radius);
+  background: #0c0805;
+  padding-top: 4px;
+  scrollbar-color: var(--hairline) transparent;
+}
+.keyboard .keys { position: relative; height: 100%; }
+.key {
+  position: absolute;
+  top: 0;
+  border-radius: 0 0 3px 3px;
+  cursor: pointer;
+}
+.key.white {
+  background: #e6dac2;
+  height: calc(100% - 8px);
+  width: 23px;
+  margin-left: 1px;
+  z-index: 1;
+  box-shadow: inset 0 -4px 0 #cbbc9f;
+}
+.key.black {
+  background: #1a130e;
+  height: 60%;
+  width: 15px;
+  z-index: 2;
+  border: 1px solid #0c0805;
+  box-shadow: inset 0 -3px 0 #3a2c21;
+}
+.key.out { cursor: default; }
+.key.white.out { background: #7d705f; box-shadow: inset 0 -4px 0 #6b604f; }
+.key.black.out { background: #3b2e24; box-shadow: none; }
+.key.down.white { background: var(--accent); box-shadow: inset 0 -2px 0 var(--brass-rim); }
+.key.down.black { background: var(--brass-rim); box-shadow: inset 0 -1px 0 var(--accent); }
+.key .name {
+  position: absolute;
+  bottom: 7px;
+  width: 100%;
+  text-align: center;
+  font-size: 9.5px;
+  color: #6b5a47;
+}
+
+.hint { font-size: 12.5px; color: var(--text-secondary); margin: 12px 0 0; line-height: 1.5; }
+kbd {
+  font-family: 'ZillaSlab', Georgia, serif;
+  border: 1px solid var(--hairline);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  padding: 0 5px;
+  font-size: 11.5px;
+  background: var(--surface-elevated);
+  color: var(--text);
+}
+
+/* ---------- Percussion pads ---------- */
+
+.pads { display: flex; flex-direction: column; gap: 6px; }
+.pad-group {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 6px;
+}
+.pad-group:first-child { margin-top: 0; }
+.pad {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--surface-elevated);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.pad:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--hairline)); }
+.pad.down { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); color: var(--accent); }
