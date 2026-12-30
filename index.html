@@ -3,19 +3,85 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Quire · Sound Test</title>
+    <title>Quire</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
+  <body data-view="score">
     <header class="appbar">
-      <h1>Quire</h1>
+      <div class="brand">
+        <h1>Quire</h1>
+        <nav class="tabs">
+          <button data-view="score" class="active">Score</button>
+          <button data-view="sounds">Sounds</button>
+        </nav>
+      </div>
       <div class="global-controls">
         <label>Hall <input id="reverb" class="groove" type="range" min="0" max="1.5" step="0.05" value="1" /></label>
         <label>Volume <input id="volume" class="groove" type="range" min="-40" max="0" step="1" value="-14" /></label>
       </div>
     </header>
 
-    <main>
+    <!-- ===================== Score ===================== -->
+    <div id="view-score" class="view score-view">
+      <div class="toolbar" id="toolbar">
+        <div class="tool-group">
+          <button id="menu-btn" class="icon" data-tip="Menu" aria-haspopup="menu" aria-label="Menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+          </button>
+          <button data-cmd="input" class="icon input-toggle" data-tip="Note input|N" aria-label="Note input">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+          </button>
+        </div>
+        <div class="tool-group" id="durations"></div>
+        <div class="tool-group" id="note-tools"></div>
+        <div class="tool-group" id="accidentals"></div>
+        <div class="tool-group" id="articulations-bar"></div>
+        <div class="tool-group" id="dynamics-bar"></div>
+        <div class="tool-group techniques-inline" id="techniques"></div>
+        <div class="tool-group techniques-menu">
+          <button id="technique-btn" class="text-btn" data-tip="Playing technique" aria-haspopup="menu">
+            <span id="technique-label">Technique</span>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5z"/></svg>
+          </button>
+        </div>
+        <div class="tool-group kit-picker" id="kit-picker" hidden>
+          <select id="kit-sound" aria-label="Percussion sound"></select>
+        </div>
+        <div class="tool-spacer"></div>
+        <div class="tool-group transport">
+          <label class="tempo-field" data-tip="Starting tempo, in quarter notes per minute (Ctrl+K for a change at a bar)">
+            <span class="smufl" aria-hidden="true">&#xECA5;</span><span>=</span>
+            <input id="tempo" type="number" min="20" max="300" aria-label="Tempo" />
+          </label>
+          <button data-cmd="play" class="filled play" data-tip="Play from the selected bar|Space">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Play</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sheet-scroll" id="sheet-scroll">
+        <article class="sheet" id="sheet">
+          <header class="sheet-head">
+            <h2 id="score-title" class="score-title" contenteditable="true" spellcheck="false"></h2>
+            <p id="score-composer" class="score-composer" contenteditable="true" spellcheck="false"></p>
+            <p id="score-tempo-mark" class="score-tempo"></p>
+          </header>
+          <div class="strip">
+            <div id="staff-panel" class="staff-panel"></div>
+            <div id="systems" class="systems"></div>
+            <button class="add-measures" data-cmd="add-measures" title="Add 4 bars (Ctrl+B adds one)">+ Add bars</button>
+          </div>
+        </article>
+      </div>
+
+      <footer class="statusbar">
+        <span id="sel-info"></span>
+        <span id="hint" class="status-hint"></span>
+      </footer>
+    </div>
+
+    <!-- ===================== Sounds ===================== -->
+    <main id="view-sounds" class="view sounds-view" hidden>
       <aside>
         <nav id="instruments"></nav>
       </aside>
@@ -63,6 +129,59 @@
       </section>
     </main>
 
+    <!-- ===================== Dialogs ===================== -->
+    <dialog id="new-dialog" class="dialog">
+      <form method="dialog" id="new-form">
+        <h2 class="dialog-title">New Score</h2>
+        <div class="form-grid">
+          <div class="field wide"><input id="f-title" name="title" value="Untitled" placeholder=" " required autocomplete="off" /><label for="f-title">Title</label></div>
+          <div class="field wide"><input id="f-composer" name="composer" placeholder=" " autocomplete="off" /><label for="f-composer">Composer</label></div>
+          <div class="field select-field wide"><select id="f-template" name="template"></select><label for="f-template">Instruments</label></div>
+          <div class="field select-field wide"><select id="f-key" name="key"></select><label for="f-key">Key</label></div>
+          <div class="field select-field"><select id="f-time" name="time">
+            <option>4/4</option><option>3/4</option><option>2/4</option><option>2/2</option>
+            <option>6/8</option><option>9/8</option><option>12/8</option><option>3/8</option><option>5/4</option><option>6/4</option>
+          </select><label for="f-time">Time signature</label></div>
+          <div class="field"><input id="f-tempo" name="tempo" type="number" min="20" max="300" value="96" placeholder=" " /><label for="f-tempo">Tempo (♩ per minute)</label></div>
+          <div class="field"><input id="f-measures" name="measures" type="number" min="1" max="999" value="32" placeholder=" " /><label for="f-measures">Bars</label></div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="text-button" data-close>Cancel</button>
+          <button value="create" class="filled">Create</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="bar-dialog" class="dialog">
+      <form method="dialog">
+        <h2 class="dialog-title" id="bar-dialog-title">From bar 1</h2>
+        <p class="dialog-note" id="bar-dialog-note"></p>
+        <div class="form-grid">
+          <div class="field select-field wide"><select id="b-key"></select><label for="b-key">Key</label></div>
+          <div class="field select-field"><select id="b-time"></select><label for="b-time">Time signature</label></div>
+          <div class="field"><input id="b-tempo" type="number" min="20" max="300" placeholder=" " /><label for="b-tempo">Tempo (♩ per minute)</label></div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="text-button" data-close>Cancel</button>
+          <button value="apply" class="filled">Apply</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="parts-dialog" class="dialog parts-dialog">
+      <h2 class="dialog-title">Instruments</h2>
+      <p class="dialog-note">Names are shown in the score. Instruments stay in orchestral order.</p>
+      <ul id="parts-list" class="parts-list"></ul>
+      <div class="add-part">
+        <div class="field select-field"><select id="add-part-select"></select><label for="add-part-select">Add an instrument</label></div>
+        <button id="add-part" class="text-button">Add</button>
+      </div>
+      <div class="dialog-actions">
+        <button id="parts-done" class="filled">Done</button>
+      </div>
+    </dialog>
+
+    <input type="file" id="open-file" accept=".quire,application/json" hidden />
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

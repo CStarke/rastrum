@@ -1,0 +1,469 @@
+{
+ "instruments": [
+  {
+   "id": "piccolo",
+   "name": "Piccolo",
+   "family": "woodwinds",
+   "articulations": [
+    "sustain",
+    "staccato"
+   ],
+   "range": [
+    67,
+    91
+   ]
+  },
+  {
+   "id": "flute",
+   "name": "Flute",
+   "family": "woodwinds",
+   "articulations": [
+    "sustain",
+    "sustain-nv",
+    "staccato"
+   ],
+   "range": [
+    60,
+    96
+   ]
+  },
+  {
+   "id": "oboe",
+   "name": "Oboe",
+   "family": "woodwinds",
+   "articulations": [
+    "sustain",
+    "sustain-nv",
+    "staccato"
+   ],
+   "range": [
+    58,
+    89
+   ]
+  },
+  {
+   "id": "cor-anglais",
+   "name": "Cor Anglais",
+   "family": "woodwinds",
+   "articulations": [
+    "sustain",
+    "staccato"
+   ],
+   "range": [
+    53,
+    77
+   ]
+  },
+  {
+   "id": "clarinet",
+   "name": "Clarinet in B\u266d",
+   "family": "woodwinds",
+   "articulations": [
+    "sustain",
+    "staccato"
+   ],
+   "range": [
+    50,
+    90
+   ]
+  },
+  {
+   "id": "bass-clarinet",
+   "name": "Bass Clarinet",
+   "family": "woodwinds",
+   "articulations": [
+    "sustain",
+    "staccato"
+   ],
+   "range": [
+    38,
+    74
+   ]
+  },
+  {
+   "id": "bassoon",
+   "name": "Bassoon",
+   "family": "woodwinds",
+   "articulations": [
+    "sustain",
+    "sustain-nv",
+    "staccato"
+   ],
+   "range": [
+    36,
+    72
+   ]
+  },
+  {
+   "id": "contrabassoon",
+   "name": "Contrabassoon",
+   "family": "woodwinds",
+   "articulations": [
+    "sustain",
+    "staccato"
+   ],
+   "range": [
+    22,
+    58
+   ]
+  },
+  {
+   "id": "horn",
+   "name": "Horn in F",
+   "family": "brass",
+   "articulations": [
+    "sustain",
+    "staccato",
+    "muted"
+   ],
+   "range": [
+    33,
+    77
+   ]
+  },
+  {
+   "id": "trumpet",
+   "name": "Trumpet in B\u266d",
+   "family": "brass",
+   "articulations": [
+    "sustain",
+    "sustain-vib",
+    "staccato",
+    "muted"
+   ],
+   "range": [
+    52,
+    84
+   ]
+  },
+  {
+   "id": "trombone",
+   "name": "Trombone",
+   "family": "brass",
+   "articulations": [
+    "sustain",
+    "sustain-vib",
+    "staccato"
+   ],
+   "range": [
+    34,
+    65
+   ]
+  },
+  {
+   "id": "bass-trombone",
+   "name": "Bass Trombone",
+   "family": "brass",
+   "articulations": [
+    "sustain",
+    "staccato"
+   ],
+   "range": [
+    28,
+    67
+   ]
+  },
+  {
+   "id": "tuba",
+   "name": "Tuba",
+   "family": "brass",
+   "articulations": [
+    "sustain",
+    "staccato"
+   ],
+   "range": [
+    29,
+    62
+   ]
+  },
+  {
+   "id": "timpani",
+   "name": "Timpani",
+   "family": "percussion",
+   "articulations": [
+    "sustain",
+    "tremolo"
+   ],
+   "range": [
+    36,
+    60
+   ]
+  },
+  {
+   "id": "percussion",
+   "name": "Percussion",
+   "family": "percussion",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    32,
+    104
+   ]
+  },
+  {
+   "id": "glockenspiel",
+   "name": "Glockenspiel",
+   "family": "percussion",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    67,
+    96
+   ]
+  },
+  {
+   "id": "crotales",
+   "name": "Crotales",
+   "family": "percussion",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    84,
+    108
+   ]
+  },
+  {
+   "id": "xylophone",
+   "name": "Xylophone",
+   "family": "percussion",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    55,
+    96
+   ]
+  },
+  {
+   "id": "vibraphone",
+   "name": "Vibraphone",
+   "family": "percussion",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    48,
+    89
+   ]
+  },
+  {
+   "id": "marimba",
+   "name": "Marimba",
+   "family": "percussion",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    41,
+    96
+   ]
+  },
+  {
+   "id": "tubular-bells",
+   "name": "Tubular Bells",
+   "family": "percussion",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    60,
+    79
+   ]
+  },
+  {
+   "id": "celesta",
+   "name": "Celesta",
+   "family": "keyboards",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    60,
+    108
+   ]
+  },
+  {
+   "id": "harp",
+   "name": "Harp",
+   "family": "keyboards",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    28,
+    101
+   ]
+  },
+  {
+   "id": "grand-piano",
+   "name": "Grand Piano",
+   "family": "keyboards",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    21,
+    108
+   ]
+  },
+  {
+   "id": "piano",
+   "name": "Upright Piano",
+   "family": "keyboards",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    21,
+    108
+   ]
+  },
+  {
+   "id": "harpsichord",
+   "name": "Harpsichord",
+   "family": "keyboards",
+   "articulations": [
+    "sustain"
+   ],
+   "range": [
+    29,
+    89
+   ]
+  },
+  {
+   "id": "choir",
+   "name": "Choir",
+   "family": "voices",
+   "articulations": [
+    "sustain",
+    "large"
+   ],
+   "range": [
+    43,
+    84
+   ]
+  },
+  {
+   "id": "violin-solo",
+   "name": "Solo Violin",
+   "family": "strings",
+   "articulations": [
+    "sustain",
+    "staccato",
+    "pizzicato",
+    "tremolo"
+   ],
+   "range": [
+    55,
+    96
+   ]
+  },
+  {
+   "id": "violins",
+   "name": "Violins I",
+   "family": "strings",
+   "articulations": [
+    "sustain",
+    "staccato",
+    "pizzicato",
+    "tremolo"
+   ],
+   "range": [
+    55,
+    96
+   ]
+  },
+  {
+   "id": "violins-2",
+   "name": "Violins II",
+   "family": "strings",
+   "articulations": [
+    "sustain",
+    "staccato",
+    "pizzicato",
+    "tremolo"
+   ],
+   "range": [
+    55,
+    96
+   ]
+  },
+  {
+   "id": "viola-solo",
+   "name": "Solo Viola",
+   "family": "strings",
+   "articulations": [
+    "sustain",
+    "staccato",
+    "pizzicato"
+   ],
+   "range": [
+    48,
+    88
+   ]
+  },
+  {
+   "id": "violas",
+   "name": "Violas",
+   "family": "strings",
+   "articulations": [
+    "sustain",
+    "staccato",
+    "pizzicato",
+    "tremolo"
+   ],
+   "range": [
+    48,
+    86
+   ]
+  },
+  {
+   "id": "cello-solo",
+   "name": "Solo Cello",
+   "family": "strings",
+   "articulations": [
+    "sustain",
+    "staccato",
+    "pizzicato"
+   ],
+   "range": [
+    36,
+    84
+   ]
+  },
+  {
+   "id": "cellos",
+   "name": "Cellos",
+   "family": "strings",
+   "articulations": [
+    "sustain",
+    "staccato",
+    "pizzicato",
+    "tremolo"
+   ],
+   "range": [
+    36,
+    77
+   ]
+  },
+  {
+   "id": "basses",
+   "name": "Contrabass",
+   "family": "strings",
+   "articulations": [
+    "sustain",
+    "sustain-nv",
+    "staccato",
+    "pizzicato",
+    "tremolo"
+   ],
+   "range": [
+    24,
+    60
+   ]
+  }
+ ]
+}

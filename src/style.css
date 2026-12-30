@@ -317,3 +317,596 @@ kbd {
 }
 .pad:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--hairline)); }
 .pad.down { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); color: var(--accent); }
+
+/* ======================================================================
+   Score editor
+   ====================================================================== */
+
+[hidden] { display: none !important; }
+
+.brand { display: flex; align-items: center; gap: 28px; }
+.tabs { display: flex; gap: 4px; }
+.tabs button {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-family: 'JosefinSlab', Georgia, serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  padding: 6px 10px 4px;
+  cursor: pointer;
+}
+.tabs button:hover { color: var(--text); }
+.tabs button.active { color: var(--gilt); border-bottom-color: var(--accent); }
+
+.score-view { display: flex; flex-direction: column; height: calc(100vh - 63px); }
+.score-view:fullscreen { height: 100vh; background: var(--bg); }
+
+/* ---------- Toolbar: one row of flat tools, tinted brass when on ---------- */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+  min-height: 50px;
+  flex-wrap: wrap; /* in a narrow window the tools take a second row rather than run off the edge */
+  row-gap: 4px;
+}
+.tool-group { display: flex; align-items: center; gap: 2px; flex: none; }
+.tool-group + .tool-group { margin-left: 9px; padding-left: 10px; position: relative; }
+.tool-group + .tool-group::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 1px;
+  background: var(--hairline);
+}
+.tool-spacer { flex: 1; min-width: 12px; }
+.tool-spacer + .tool-group { margin-left: 0; }
+.tool-spacer + .tool-group::before { display: none; }
+
+.toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 5px;
+  overflow: hidden; /* the button is exactly what you can click */
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  fill: currentColor;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
+}
+.toolbar button svg { display: block; flex: none; }
+.toolbar button.icon > svg:not(.glyph) { width: 20px; height: 20px; }
+.toolbar button:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+.toolbar button.active,
+.toolbar button.open {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent);
+  color: var(--accent);
+}
+.toolbar button:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+.toolbar .text-btn { padding: 0 9px; }
+.toolbar .tech { font-style: italic; }
+.toolbar .chevron { width: 18px; height: 18px; margin-right: -4px; }
+.toolbar .input-toggle.active { background: var(--accent); color: var(--bg); box-shadow: inset 0 0 0 1px var(--brass-rim); }
+.toolbar .input-toggle.active:hover { filter: brightness(1.08); }
+
+/* Techniques: buttons when there is room, otherwise one menu. */
+.techniques-menu { display: none; }
+@media (max-width: 1760px) {
+  .techniques-inline { display: none; }
+  .techniques-menu { display: flex; }
+}
+
+.kit-picker .vselect { width: 190px; }
+
+.tempo-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.tempo-field .smufl { font-size: 20px; vertical-align: 0; }
+.tempo-field input { width: 40px; text-align: center; }
+
+.toolbar .filled.play {
+  height: 36px;
+  padding: 0 18px 0 13px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--brass-rim);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 600;
+}
+.toolbar .filled.play:hover { background: var(--accent); filter: brightness(1.08); color: var(--bg); }
+.toolbar .filled.play svg { width: 18px; height: 18px; }
+
+/* ---------- Text fields: Vellum's library-card rule ---------- */
+/* One ruled line to write on; when focused, a brass line just above it, so nothing moves. */
+
+.rule-input,
+.field input,
+.tempo-field input,
+.vselect {
+  height: 34px;
+  padding: 6px 4px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--text-muted);
+  border-radius: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+.field input:focus,
+.tempo-field input:focus,
+.vselect:focus-visible,
+.vselect.open {
+  background: linear-gradient(var(--accent), var(--accent)) left bottom / 100% 1.5px no-repeat;
+}
+input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+.field { position: relative; padding-top: 16px; min-width: 0; }
+.field input,
+.field .vselect { width: 100%; }
+.field label {
+  position: absolute;
+  left: 4px;
+  top: 23px;
+  color: var(--text-secondary);
+  font-size: 15px;
+  pointer-events: none;
+  transition: top 0.15s, font-size 0.15s, color 0.15s;
+}
+.field input:focus ~ label,
+.field input:not(:placeholder-shown) ~ label,
+.select-field label { top: 0; font-size: 12.5px; }
+.field input:focus ~ label,
+.field .vselect:focus-visible ~ label,
+.field .vselect.open ~ label { color: var(--accent); }
+.field.bare { padding-top: 0; }
+.field input::placeholder { color: transparent; }
+.field.bare input::placeholder { color: var(--text-muted); }
+
+/* Drop-down lists */
+.native-hidden { position: absolute !important; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.vselect {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+.toolbar .vselect { height: 34px; padding: 6px 4px; border-radius: 0; color: var(--text); font-size: 14px; }
+.toolbar .vselect:hover { background: transparent; }
+.vselect-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vselect-chevron { width: 20px; height: 20px; fill: var(--text-muted); flex: none; transition: transform 0.15s; }
+.vselect.open .vselect-chevron { transform: rotate(180deg); fill: var(--accent); }
+.vselect:disabled { opacity: 0.45; cursor: default; }
+
+/* ---------- Menus: Vellum's popup menu ---------- */
+
+.menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 180px;
+  max-width: min(420px, calc(100vw - 16px));
+  overflow: auto;
+  padding: 6px 0;
+  background: var(--surface-elevated);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  outline: none;
+  animation: menu-in 0.12s ease-out;
+}
+@keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } }
+.menu-item {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 16px 0 10px;
+  background: none;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-item:hover,
+.menu-item:focus { background: color-mix(in srgb, var(--text) 7%, transparent); outline: none; }
+.menu-item:disabled { color: var(--text-muted); cursor: default; background: none; }
+.menu-check svg { display: block; width: 18px; height: 18px; fill: var(--accent); }
+.menu-key { color: var(--text-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.menu-divider { height: 1px; margin: 6px 0; background: var(--hairline); }
+.menu-heading {
+  padding: 10px 16px 4px 42px;
+  color: var(--gilt);
+  font-family: 'JosefinSlab', Georgia, serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+
+/* ---------- Tooltips ---------- */
+
+.tooltip {
+  position: fixed;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 320px;
+  padding: 6px 10px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  font-size: 13px;
+  pointer-events: none;
+  animation: menu-in 0.1s ease-out;
+}
+.tooltip-key {
+  padding: 1px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- Scrollbars: brass on the dark wood ---------- */
+
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background-color: var(--hairline);
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: padding-box;
+  min-height: 40px;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--text-muted); }
+::-webkit-scrollbar-thumb:active { background-color: var(--accent); }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.sheet-scroll::-webkit-scrollbar-track,
+.sheet-scroll::-webkit-scrollbar-corner { background: var(--bg); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-color: var(--hairline) transparent; scrollbar-width: thin; }
+}
+
+/* ---------- The sheet: cream paper on the dark desk ---------- */
+
+.sheet-scroll { flex: 1; overflow: auto; padding: 28px 24px 60px; }
+.sheet {
+  --ink: #2a1f17;
+  --paper: #f6efe1;
+  --sel: #b5772a;
+  position: relative;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 40px 36px 36px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #3a2c20, 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+.dark .sheet { --ink: #e6dbc6; --paper: var(--bg); --sel: #d9ad62; color: var(--text); box-shadow: none; }
+
+.sheet-head { text-align: center; margin-bottom: 10px; position: relative; }
+.score-title {
+  font-family: 'JosefinSlab', Georgia, serif;
+  font-size: 34px;
+  font-weight: 700;
+  margin: 0;
+  outline: none;
+  min-height: 1.2em;
+}
+.score-composer { font-size: 16px; margin: 4px 0 0; text-align: right; outline: none; min-height: 1.2em; }
+.score-tempo { text-align: left; margin: 0; font-size: 15px; font-weight: 600; }
+.smufl { font-family: 'Bravura', serif; font-size: 22px; font-weight: normal; vertical-align: -2px; }
+[contenteditable='true'] { border-radius: 2px; }
+[contenteditable='true']:empty::before { content: attr(data-placeholder); color: #a8977f; }
+[contenteditable='true']:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+[contenteditable='true']:focus { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.dark [contenteditable='true']:empty::before { color: var(--text-muted); }
+
+/* The music is drawn with font glyphs: don't let clicks and drags select them like text. */
+.strip, .statusbar, .toolbar { user-select: none; -webkit-user-select: none; }
+
+.systems svg { display: block; width: 100%; height: auto; cursor: default; }
+.system { position: relative; break-inside: avoid; margin-bottom: 8px; }
+.empty-score { text-align: center; color: #857562; padding: 60px 0; }
+.dark .empty-score { color: var(--text-muted); }
+
+/* Ink follows the paper (switching is pure CSS: nothing is redrawn). */
+.systems [fill='#2A1F17' i], .staff-panel [fill='#2A1F17' i],
+.systems [fill='black' i], .staff-panel [fill='black' i] { fill: var(--ink); }
+.systems [stroke='#2A1F17' i], .staff-panel [stroke='#2A1F17' i],
+.systems [stroke='black' i], .staff-panel [stroke='black' i],
+.systems [stroke='#444' i], .staff-panel [stroke='#444' i] { stroke: var(--ink); }
+/* Notes outside the instrument's range. */
+.systems [fill='#B4442E' i] { fill: #b4442e; }
+.dark .systems [fill='#B4442E' i] { fill: #e07a5f; }
+.dark .systems [stroke='#B4442E' i] { stroke: #e07a5f; }
+
+/* The selected note, and the input cursor. */
+/* Only the colour changes: nothing gains a stroke it didn't have, so nothing gets thicker. */
+.systems .sel text { fill: var(--sel); }
+.systems .sel path:not([fill='none' i]) { fill: var(--sel); }
+.systems .sel path:not([stroke='none' i]) { stroke: var(--sel); }
+/* A selected note's ledger lines (drawn on the lines layer) and beamed stem (drawn by its beam). */
+.systems path.sel[data-note] { stroke: var(--sel); }
+/* A selected range: a soft tint behind the music, with no border (one selected note has none either). */
+.range-box {
+  position: absolute;
+  background: color-mix(in srgb, var(--sel) 12%, transparent);
+  border-radius: 3px;
+  pointer-events: none;
+}
+/* Staff and ledger lines are drawn on their own layer, under the notes. */
+.system > svg.lines-layer { position: absolute; left: 0; top: 0; pointer-events: none; }
+.system > svg:not(.lines-layer) { position: relative; }
+
+.input-cursor {
+  position: absolute;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.add-measures {
+  display: block;
+  margin: 10px auto 0;
+  background: none;
+  border: 1px dashed color-mix(in srgb, var(--ink) 28%, transparent);
+  border-radius: var(--radius);
+  color: color-mix(in srgb, var(--ink) 60%, transparent);
+  padding: 6px 18px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.add-measures:hover { color: var(--ink); border-color: var(--accent); }
+
+.play-cursor {
+  position: absolute;
+  width: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 80%, transparent);
+  pointer-events: none;
+}
+
+/* ---------- Scrolling layout: one long line, names and clefs pinned at the left ---------- */
+
+.staff-panel { display: none; }
+.scroll .sheet-scroll { padding: 0; }
+.scroll .sheet {
+  max-width: none;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 14px 0 24px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.scroll .sheet-head {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  width: max-content;
+  padding: 0 28px;
+  margin: 0;
+  text-align: left;
+}
+.scroll .score-title { font-size: 24px; }
+.scroll .score-composer { margin: 0; font-size: 14px; text-align: left; }
+.scroll .score-tempo { order: 3; }
+.scroll .strip { display: flex; align-items: flex-start; }
+.scroll .staff-panel {
+  display: block;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  background: var(--paper);
+}
+/* At the far left the panel and the music are one printed system; once the music
+   slides under it, a soft shadow shows the edge. */
+.scroll .staff-panel::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -18px;
+  width: 18px;
+  background: linear-gradient(to right, rgba(42, 31, 23, 0.14), rgba(42, 31, 23, 0.05) 45%, transparent);
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+.dark .staff-panel::after { background: linear-gradient(to right, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.14) 45%, transparent); }
+.scroll.scrolled .staff-panel::after { opacity: 1; }
+.staff-panel svg { display: block; width: 100%; height: auto; }
+.scroll .systems { display: flex; flex: none; }
+.scroll .system { flex: none; margin: 0; }
+.scroll .add-measures { align-self: center; flex: none; margin: 0 48px 0 24px; }
+
+/* ---------- Status bar ---------- */
+
+.statusbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 7px 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--hairline);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  min-height: 34px;
+}
+#sel-info { color: var(--text); }
+.status-hint kbd { font-size: 11px; padding: 0 4px; }
+
+/* ---------- Dialogs: Vellum's dialog, a bookplate on the elevated surface ---------- */
+
+dialog.dialog {
+  position: fixed;
+  width: min(460px, 92vw);
+  padding: 18px 22px 20px;
+  background: var(--surface-elevated);
+  color: var(--text);
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  overflow: visible;
+}
+dialog.dialog::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid color-mix(in srgb, var(--gilt) 32%, transparent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+dialog.dialog::backdrop { background: rgba(10, 7, 5, 0.62); }
+.dialog-title {
+  margin: 2px 0 8px;
+  font-family: 'JosefinSlab', Georgia, serif;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.1px;
+}
+.dialog-note { margin: 0 0 6px; color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin: 4px 0 24px; }
+.form-grid .wide { grid-column: span 2; }
+.dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.dialog-actions .filled { min-height: 40px; padding: 0 24px; font-size: 15px; }
+
+/* Vellum's text button */
+.text-button {
+  min-height: 40px;
+  padding: 0 14px;
+  background: none;
+  border: none;
+  border-radius: 999px;
+  color: var(--accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.text-button:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.text-button:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  fill: var(--text-secondary);
+  cursor: pointer;
+}
+.icon-button svg { width: 20px; height: 20px; }
+.icon-button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); fill: var(--text); }
+
+/* Instruments */
+.parts-dialog { width: min(540px, 92vw); }
+.parts-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0 14px 0 0; /* room between the remove buttons and the scrollbar */
+  max-height: 52vh;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.parts-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 36px; /* the same columns on every row */
+  align-items: center;
+  gap: 14px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.parts-list li:last-child { border-bottom: none; }
+.parts-list li.empty { display: block; color: var(--text-muted); padding: 12px 0; }
+.part-kind { font-size: 12.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin: 14px 64px 22px 0;
+}
+
+/* ---------- Printing: just the music, in pages ---------- */
+
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  :root { background: #fff; color-scheme: light; }
+  body { background: #fff; }
+  .appbar, .toolbar, .statusbar, .add-measures, .play-cursor, #view-sounds, dialog, .menu, .tooltip,
+  .staff-panel { display: none !important; }
+  .score-view { display: block; height: auto; }
+  .sheet-scroll { overflow: visible; padding: 0; }
+  .sheet, .dark .sheet { --ink: #000; --paper: #fff; color: #000; box-shadow: none; padding: 0; max-width: none; }
+  /* Print at full size, whatever the zoom on screen. */
+  .sheet { zoom: 1 !important; width: auto !important; }
+  [contenteditable='true']:empty::before { content: none; }
+  .system { break-inside: avoid; page-break-inside: avoid; }
+  .systems [fill='#B4442E' i] { fill: #000; }
+}
+
+/* Bravura's line height is enormous: keep inline music symbols from stretching their lines. */
+.smufl { line-height: 0; }
+.toolbar .filled.play { min-height: 0; }
+.toolbar button.icon svg.glyph { color: var(--text); fill: currentColor; }
+.toolbar button.icon:not(.active):not(:hover) svg.glyph { opacity: 0.86; }
+/* Barlines sit on the edge between segments: let them draw past it instead of being cut in half. */
+.scroll .systems svg, .staff-panel svg { overflow: visible; }
+.parts-list:focus { outline: none; }
+.parts-list:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 2px; }
+.tool-group.row-start { margin-left: 0; padding-left: 0; }
+.tool-group.row-start::before { display: none; }
+/* Slurs and hairpins that cross between segments of the scrolling layout, drawn over them. */
+.scroll .systems { position: relative; }
+.span-overlay { position: absolute; left: 0; top: 0; pointer-events: none; }
+.span-overlay svg { overflow: visible; }

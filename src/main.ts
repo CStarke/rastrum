@@ -1,7 +1,8 @@
-import { AudioEngine, keyRange, type InstrumentInfo, type InstrumentManifest, type NoteHandle } from './audio/engine';
+import { keyRange, type InstrumentInfo, type InstrumentManifest, type NoteHandle } from './audio/engine';
 import { DEMO_NOTES, DEMO_TEMPO } from './demo';
 
-const engine = new AudioEngine();
+import { engine } from './audio/shared';
+import './score/editor';
 
 const DYNAMICS: [string, number][] = [
   ['pp', 30], ['p', 46], ['mp', 62], ['mf', 78], ['f', 98], ['ff', 120],
@@ -244,7 +245,9 @@ function baseC() {
   return Math.floor((lo + hi) / 2 / 12) * 12 + octaveShift * 12;
 }
 const typedKeys = new Map<string, number>();
+const soundsVisible = () => document.body.dataset.view === 'sounds';
 window.addEventListener('keydown', (e) => {
+  if (!soundsVisible()) return;
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (current?.kit) return;

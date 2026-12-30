@@ -4,7 +4,7 @@ An orchestral notation app for writing music and hearing it played by real recor
 
 A *quire* is a gathering of folded manuscript sheets, the unit handwritten scores were bound in.
 
-> **Status:** early. The sound engine and a sound-test page are working; the notation editor (staves, note entry, printing) is next.
+> **Status:** early. You can write a score, hear it played, and print it. Slurs, hairpins, key and time changes mid-piece, copy and paste, and MusicXML import and export are still to come.
 
 ---
 
@@ -28,9 +28,76 @@ npm run dev        # then open http://localhost:5173
 
 `npm run samples` skips files it has already converted, so re-running it is quick. Pass instrument ids to rebuild only those, for example `python tools/build_samples.py violins cellos`.
 
+The converted samples in `public/samples/` are committed, so a fresh clone plays straight away: `npm install` and `npm run dev` are enough. You only need the sample libraries to change or rebuild them.
+
+### Publishing
+
+Every push to `main` builds Quire and publishes it to GitHub Pages at **https://cstarke.github.io/quire/** (see `.github/workflows/pages.yml`). In the repository's **Settings → Pages**, **Source** must be set to **GitHub Actions**. To try the published build locally, run `npm run build`, then `npx vite preview` and open http://localhost:4173/quire/.
+
 ## What's there now
 
-The sound-test page lets you:
+### Score
+
+The **Score** tab is the notation editor. The **☰** menu at the left of the toolbar holds the file commands (new, open, save, print), undo and redo, the instruments, and the view options; next to it, the **pencil** turns note input on and off. Hover over any tool to see its name and shortcut.
+
+- **New scores** from a template (full orchestra, chamber orchestra, string orchestra, string quartet, wind quintet, piano, or empty) with a title, composer, key, time signature, tempo and length. Add, remove and rename instruments at any time; they stay in orchestral score order.
+- **Engraving** with [VexFlow](https://www.vexflow.com/) and the Bravura music font: brackets for each section, braces for keyboards and harp, beams grouped by the beat, accidentals following the key signature and bar, ties across barlines and systems, and whole-bar rests.
+- **Transposing instruments** (clarinets, horn, trumpet, cor anglais, piccolo, contrabass and so on) are shown at written pitch, with their own key signatures. **Concert pitch** shows everything as it sounds.
+- **Marks that play:** dynamics, staccato, tenuto, accent and marcato, and the techniques *pizz.*, *arco*, *trem.*, *ord.*, *con sord.* and *senza sord.* all change the playback: pizzicato and tremolo use those samples, and the mute uses the muted brass. *Motor on* and *motor off* run the vibraphone's motor, a gentle pulse in its sound.
+- **Selecting and editing many notes at once.** `Shift`+click or `Shift`+arrows select a range across bars and staves (`Ctrl`+click a whole bar, `Ctrl`+`A` everything). Selected notes are coloured, as one selected note is, on a soft tint. Transpose it, clear it, mark it (articulations, a dynamic at its start, one slur or hairpin across it), halve or double its note values, or copy, cut and paste it, into any instrument: notes stay at the same sounding pitch, and any outside the new instrument's range show in red. The clipboard lasts between scores.
+- **Triplets** of any value from a whole note down to a sixteenth (three of the next shorter value in its time), with the 3 on the stem side and a bracket when the notes aren't beamed. Inside a triplet you can write longer values too, such as a quarter and an eighth in an eighth triplet. They play in exact time.
+- **Slurs play legato.** Under a slur, strings, winds, brass and choir change note without a new attack, the way Sonatina's legato patches do it: the next note starts past its attack and fades in while the one before fades out under it. Pianos, harp and percussion just hold their notes on.
+- **Hairpins** (crescendo and diminuendo) move smoothly to the next dynamic, or two steps on if there isn't one, and the volume changes even within a note that's held. *sfz* and *fp* swell and drop as a player would, not just the first note.
+- **Long notes don't run out.** A note held longer than its recording carries on by crossfading back into the steady middle of the sample.
+- **Changes of key, time signature and tempo** at any bar (**Ctrl+K**, or *Key, time and tempo* in the menu). A new key gets a double barline and naturals cancelling the old one; a new time signature re-bars the music up to the next one; tempo changes are marked over the score and played. In the scrolling layout, the pinned key signature follows the key at the left edge.
+- **Instrument ranges.** You can only write notes an instrument can play (and that Quire has samples for): a note out of range is refused, and the status bar gives the range, at sounding and written pitch. Notes already out of range (say, from an older file) are shown in red.
+- **Playback** from the selected bar, with a cursor that follows the music. Only the samples the passage needs are loaded.
+- **Percussion** on a five-line staff, with a sound picker (snare, bass drum, cymbals, triangle, tam-tam and more).
+- **Saving:** every change is kept in the browser automatically. **Save** and **Open** read and write `.quire` files (plain JSON).
+- **Two layouts.** *Scroll* (the default) puts the whole piece on one long line that scrolls sideways and fills the window, with instrument names, clefs and key signatures pinned at the left and a bar number on every bar; the mouse wheel moves along the music. *Page view* breaks it into systems down the page.
+- **Paper or dark.** Show the music in ink on cream paper, or in light ink straight on the dark background (**Dark background** in the menu). **Fullscreen** is in the menu too.
+- **Printing** always uses pages, in black on white, with pages breaking cleanly between systems.
+
+Note input works like MuseScore:
+
+| Key | Does |
+| --- | --- |
+| `N` | Start or stop note input (starts at the selection) |
+| `A`–`G` | Write that note (in the key, in the octave nearest the last note that the instrument can play); with a note selected outside input mode, changes its pitch |
+| `Shift`+`A`–`G` | Add the note above to the chord |
+| `Alt`+`A`–`G`, `Alt`+`Shift`+`A`–`G` | Write that note below, or above, the note before (when the nearest one isn't the one you want) |
+| `2` `3` `4` `5` `6` `7` | 32nd, 16th, eighth, quarter, half, whole (outside input mode, changes the selected note) |
+| `.` | Dot |
+| `0` | Rest |
+| `T` | Tie (in input mode, adds a tied copy of the last note) |
+| `S` | Slur: on a selected note, adds one to the next note (on the note after a slur, extends it; on a slurred note, removes it). While writing, the notes you write next are slurred until you press `S` again |
+| `<` `>` | Crescendo, diminuendo: the same way as slurs |
+| `Alt`+`3` | Triplet: while writing, of the chosen value at the cursor (write its three notes, and the value you had comes back); on a selected note, turns it into a triplet. `Delete` on a triplet that's all rests removes it |
+| `↑` `↓` | Up or down a semitone (`Ctrl` for an octave; on percussion, changes the sound) |
+| `←` `→` | Previous or next note |
+| `Alt`+`←` `→` | Start of the next bar; start of this bar, then the one before |
+| `Shift`+`←` `→` `↑` `↓` | Select a range: a note at a time, or a staff above or below (`Ctrl`+`Shift`+`←` `→`: a bar at a time). `Shift`+click selects to there, `Ctrl`+click a whole bar |
+| `Ctrl`+`C`, `Ctrl`+`X`, `Ctrl`+`V` | Copy, cut, paste (at the selected note, over what's there; music from several staves fills as many staves from there down) |
+| `Ctrl`+`A` | Select everything |
+| `Ctrl`+wheel, `Ctrl`+`=` `-`, `Ctrl`+`0` | Zoom the music in or out (toward the mouse), or back to 100% |
+| `Q` `W` | Halve or double the note values in the selection (in input mode, the value you write with) |
+| `Alt`+`↑` `↓` | Staff above or below |
+| `Shift`+`S` `N` `V` `O` | Staccato, tenuto, accent, marcato |
+| `Delete` | Turn the selected note, or everything selected, into rests |
+| `Space` | Play from the selected bar, or stop |
+| `Ctrl`+`Z`, `Ctrl`+`Y` | Undo, redo |
+| `Ctrl`+`S`, `Ctrl`+`O`, `Ctrl`+`P` | Save, open, print |
+| `Ctrl`+`B`, `Ctrl`+`Delete` | Add a bar at the end, delete the selected bar |
+| `Ctrl`+`K` | Key, time signature and tempo from the selected bar |
+| `Esc` | Leave input mode, or clear the selection |
+
+With a range selected, `↑` `↓`, the accidentals, articulations, `S`, `<` `>`, `Ctrl`+`K` and `Space` all work on the whole range.
+
+Clicking works too: click a note to select it (and hear it), or in input mode click a line or space to write a note there.
+
+### Sounds
+
+The **Sounds** tab lets you:
 
 - pick any of 35 instruments (see the list below);
 - switch articulation (sustain, staccato, pizzicato, tremolo, muted, with or without vibrato) and dynamic (*pp* to *ff*);
@@ -59,6 +126,7 @@ Playback is built to sound like an orchestra, not General MIDI:
 - **Dynamic layers.** Sustained notes blend between the soft and loud recordings, so a *forte* sounds different from a loud *piano*, not just louder. Louder notes also get brighter.
 - **Round-robins.** Repeated notes alternate between different takes, so they don't sound machine-gunned.
 - **Articulations.** Staccato and pizzicato notes ring to their natural end, and sustained notes release naturally when they stop.
+- **Phrasing.** Slurred notes join without a new attack, hairpins shape the volume through held notes, and notes longer than their recording carry on seamlessly (see the Score section above).
 - **Layered sections.** Violins I and Violas play two different recorded sections at once, which sounds like one bigger section.
 - **Faithful patches.** The engine follows the libraries' own SFZ instructions: envelopes, velocity-controlled filters, loop points, sample offsets, stacked groups and vibrato.
 - **Seating and hall.** Each instrument is panned to its place on stage and sent to a generated concert-hall reverb; instruments further back get more of the hall.
@@ -88,9 +156,16 @@ curl -s "https://api.github.com/repos/sgossner/VSCO-2-CE/git/trees/SFZ?recursive
 
 | Path | What it is |
 | --- | --- |
-| `index.html`, `src/main.ts` | The sound-test page and its controls |
+| `index.html`, `src/main.ts` | The page, and the Sounds tab's controls |
+| `src/score/model.ts` | The score: parts, staves, measures and notes; durations and pitch spelling |
+| `src/score/instruments.ts` | Each instrument's clefs, transposition, names and score order; templates; the percussion staff layout |
+| `src/score/edit.ts` | Editing: writing notes over rests and across barlines, ties, slurs, hairpins, marks, key, time and tempo changes, transposition, undo |
+| `src/score/render.ts` | Engraving with VexFlow: system breaks, spacing, brackets, ties, slurs, hairpins, key and time changes, marks. Only redraws systems that changed |
+| `src/score/playback.ts` | Turns the score into timed notes: the tempo map, ties, dynamics and hairpins, legato, accents, staccato, pizzicato, tremolo, mutes |
+| `src/score/editor.ts` | The Score tab: selection, note input, toolbar, dialogs, files, playback cursor |
+| `src/audio/shared.ts` | The single audio engine both tabs use |
 | `src/style.css` | The visual design, matching Vellum |
-| `src/audio/engine.ts` | Playback engine: sample loading, sample choice, dynamic blending, round-robins, envelopes, stage seating |
+| `src/audio/engine.ts` | Playback engine: sample loading, sample choice, dynamic blending, round-robins, envelopes, legato joins, sustaining long notes, stage seating |
 | `src/audio/reverb.ts` | Generates the concert-hall impulse response |
 | `src/demo.ts` | The orchestra demo chorale |
 | `tools/build_samples.py` | The instrument list: which patches each instrument uses. Converts samples to Ogg Vorbis, balances levels, writes the manifests |
@@ -109,13 +184,12 @@ Quire follows Vellum's design language (`../Vellum/lib/ui/theme/`); Vellum itsel
 
 ## Roadmap
 
-1. **Notation:** a score with instrument staves, note entry by mouse and keyboard, playback from the score.
-2. **Orchestral templates:** add and reorder instruments; transposing instruments shown at written pitch.
-3. **Expression:** dynamics and hairpins, articulation marks, slurs, tempo and key and time signature changes, all driving playback.
-4. **Output:** printing and PDF, part extraction, and MusicXML and MIDI import and export.
-5. **Sound:** a smooth connected (legato) effect for slurred lines, looping for very long notes, and the libraries' remaining extras (EQ, the vibraphone's motor).
+1. **Editing:** a second voice on a staff, other tuplets (duplets, quintuplets), dragging a box to select.
+2. **Expression:** gradual tempo changes (*rit.*, *accel.*), and courtesy key and time signatures at the end of a line.
+3. **Output:** page layout with page numbers, part extraction, and MusicXML and MIDI import and export.
 
 ## Licenses
 
 - Samples: VSCO 2 Community Edition, CC0. Sonatina Symphonic Orchestra, CC Sampling Plus 1.0: free to use in your own music, but less permissive than CC0, and its creator notes that a few very old source sounds have unknown origins. Check it before any commercial use.
-- Fonts: Zilla Slab and Josefin Slab, SIL Open Font License (see `public/fonts/*/OFL.txt`).
+- Fonts: Zilla Slab and Josefin Slab, SIL Open Font License (see `public/fonts/*/OFL.txt`). Bravura (bundled with VexFlow), SIL Open Font License.
+- Notation: VexFlow, MIT.

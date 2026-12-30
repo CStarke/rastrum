@@ -225,6 +225,13 @@ def layer_level(inst_id: str, art: str, regions: list[dict]) -> float | None:
     return measured[len(measured) // 2] if measured else None
 
 
+def sustain_range(manifest: dict) -> list[int]:
+    """Lowest and highest MIDI key the sustain samples cover."""
+    keys = [k for layer in manifest["articulations"]["sustain"]["layers"]
+            for r in layer["regions"] for k in (r["lokey"], r["hikey"])]
+    return [min(keys), max(keys)]
+
+
 def main(selected: list[str]) -> int:
     jobs: dict[Path, Path] = {}
     index = []
@@ -285,6 +292,14 @@ def main(selected: list[str]) -> int:
         (OUT / inst_id).mkdir(parents=True, exist_ok=True)
         (OUT / inst_id / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")))
 
+    # Each instrument's playable range (its sustain samples), so the editor can refuse notes it can't play.
+    for entry in index:
+        manifest = manifests.get(entry["id"])
+        path = OUT / entry["id"] / "manifest.json"
+        if manifest is None and path.exists():
+            manifest = json.loads(path.read_text())
+        if manifest:
+            entry["range"] = sustain_range(manifest)
     (OUT / "index.json").write_text(json.dumps({"instruments": index}, indent=1))
     for p in problems:
         print("WARN", p)

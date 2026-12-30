@@ -60,6 +60,8 @@ export interface InstrumentInfo {
   name: string;
   family: string;
   articulations: string[];
+  /** Lowest and highest MIDI key the sustain samples cover. */
+  range?: [number, number];
 }
 
 export interface NoteRequest {
@@ -69,7 +71,21 @@ export interface NoteRequest {
   velocity: number; // 1-127
   time?: number; // AudioContext time; default now
   duration?: number; // seconds; omit to hold until stop()
+  /** Joined to the note before (a slur): start past the sample's attack and fade in, as a player changes note without re-bowing. */
+  legato?: boolean;
+  /** Fade-out when the note ends, in seconds (instead of the sample's own release). */
+  release?: number;
+  /** Gain changes while the note sounds: [seconds from its start, gain]. */
+  expression?: [number, number][];
+  /** The vibraphone's motor: a gentle pulse in volume and pitch. */
+  motor?: boolean;
 }
+
+/** Sonatina's legato patches start the joined note this far in (10000 samples at 44.1 kHz), fading in over ATTACK. */
+const LEGATO_SKIP = 0.23;
+const LEGATO_ATTACK = 0.15;
+/** Notes longer than their sample carry on by crossfading back into its steady middle. */
+const LOOP_FADE = 0.45;
 
 export interface NoteHandle {
   stop(time?: number): void;
@@ -123,6 +139,9 @@ const ONE_SHOT_INSTRUMENTS = new Set([
 const NO_CROSSFADE = new Set(['staccato', 'pizzicato']);
 
 const dbToGain = (db: number) => Math.pow(10, db / 20);
+/** Equal-power crossfade curves, so a crossfade doesn't dip in the middle. */
+const EQUAL_POWER_IN = Float32Array.from({ length: 32 }, (_, i) => Math.sin(((i / 31) * Math.PI) / 2));
+const EQUAL_POWER_OUT = Float32Array.from({ length: 32 }, (_, i) => Math.cos(((i / 31) * Math.PI) / 2));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Lowest and highest key an articulation can play (all layers together). */
@@ -144,7 +163,7 @@ interface Pick {
 }
 
 interface Voice {
-  src: AudioBufferSourceNode;
+  srcs: AudioBufferSourceNode[];
   gain: GainNode;
   vibrato?: OscillatorNode;
   release: number;
@@ -153,7 +172,7 @@ interface Voice {
 }
 
 export class AudioEngine {
-  readonly ctx: AudioContext;
+  readonly ctx: BaseAudioContext;
   private masterGain: GainNode;
   private reverbIn: GainNode;
   private reverbOut: GainNode;
@@ -165,8 +184,9 @@ export class AudioEngine {
   private rrCounters = new Map<string, number>();
   private sounding = new Map<string, NoteHandle>();
 
-  constructor(private baseUrl = '/samples/') {
-    this.ctx = new AudioContext({ latencyHint: 'interactive' });
+  /** Pass an OfflineAudioContext to render to a buffer instead of the speakers. */
+  constructor(private baseUrl = `${import.meta.env.BASE_URL}samples/`, ctx?: BaseAudioContext) {
+    this.ctx = ctx ?? new AudioContext({ latencyHint: 'interactive' });
 
     const limiter = this.ctx.createDynamicsCompressor();
     limiter.threshold.value = -10;
@@ -192,7 +212,7 @@ export class AudioEngine {
   }
 
   resume() {
-    return this.ctx.resume();
+    return this.ctx instanceof AudioContext ? this.ctx.resume() : Promise.resolve();
   }
 
   setMasterVolume(db: number) {
@@ -389,6 +409,31 @@ export class AudioEngine {
     const blend = !NO_CROSSFADE.has(articulation);
     const input = this.channel(req.instrument);
 
+    // Volume changes while the note sounds (hairpins), and the vibraphone's motor.
+    let dest: AudioNode = input;
+    let expr: GainNode | null = null;
+    let motorPitch: GainNode | null = null;
+    let motorOsc: OscillatorNode | null = null;
+    if (req.expression?.length || req.motor) {
+      expr = this.ctx.createGain();
+      expr.connect(input);
+      dest = expr;
+      expr.gain.setValueAtTime(1, time);
+      for (const [dt, g] of req.expression ?? []) expr.gain.linearRampToValueAtTime(g, time + Math.max(0.01, dt));
+      if (req.motor) {
+        // Sonatina's vibraphone: about 3 dB of volume and 8 cents of pitch, at the motor's speed.
+        motorOsc = this.ctx.createOscillator();
+        motorOsc.frequency.value = 5.2;
+        const depth = this.ctx.createGain();
+        depth.gain.value = 0.3;
+        motorOsc.connect(depth).connect(expr.gain);
+        motorPitch = this.ctx.createGain();
+        motorPitch.gain.value = 8;
+        motorOsc.connect(motorPitch);
+        motorOsc.start(time);
+      }
+    }
+
     // Notes without a filter of their own get brighter as they get louder.
     let brightness: BiquadFilterNode | null = null;
     const voices: Voice[] = [];
@@ -398,16 +443,14 @@ export class AudioEngine {
       for (const { region: r, weight } of this.pick(rrKey, layer.regions, req.key, velocity, blend)) {
         const buf = this.buffers.get(`${req.instrument}/${r.file}`);
         if (!buf) continue;
-
-        const src = this.ctx.createBufferSource();
-        src.buffer = buf;
         const rate = Math.pow(2, (req.key - r.center + r.tune / 100) / 12);
-        src.playbackRate.value = rate;
-
         const vt = r.ampVeltrack ?? 1;
         const peak = dbToGain(r.volume + layer.gain) * (1 - vt + vt * Math.pow(v, 1.5)) * weight;
         const t0 = time + (r.delay ?? 0) + Math.random() * (r.delayRandom ?? 0);
-        const attack = Math.max(0.003, r.attack + (r.vel2attack ?? 0) * v);
+        const legato = !!req.legato && !forcedOneShot && !r.oneShot;
+        const attack = legato
+          ? Math.max(LEGATO_ATTACK, r.attack)
+          : Math.max(0.003, r.attack + (r.vel2attack ?? 0) * v);
         const hold = r.hold ?? 0;
         const decay = Math.max(0, (r.decay ?? 0) + (r.vel2decay ?? 0) * v);
         const sustain = r.sustain ?? 1;
@@ -420,40 +463,80 @@ export class AudioEngine {
           gain.gain.setTargetAtTime(peak * sustain, t0 + attack + hold, decay / 5);
         }
 
-        // src -> [filter] -> gain -> [pan] -> channel
-        let head: AudioNode = src;
+        // sources -> [filter] -> gain -> [pan] -> channel
         const filter = r.filter ? this.makeFilter(r.filter, req.key, velocity) : null;
-        if (filter) head = head.connect(filter);
-        else if (!r.filter) {
-          if (!brightness) {
-            brightness = this.ctx.createBiquadFilter();
-            brightness.type = 'lowpass';
-            brightness.frequency.value = 5000 * Math.pow(2, v * 2);
-            brightness.Q.value = 0.5;
-            brightness.connect(input);
-          }
+        if (filter) filter.connect(gain);
+        else if (!r.filter && !brightness) {
+          brightness = this.ctx.createBiquadFilter();
+          brightness.type = 'lowpass';
+          brightness.frequency.value = 5000 * Math.pow(2, v * 2);
+          brightness.Q.value = 0.5;
+          brightness.connect(dest);
         }
-        head.connect(gain);
+        const entry: AudioNode = filter ?? gain;
         let tail: AudioNode = gain;
         if (r.pan) {
           const p = this.ctx.createStereoPanner();
           p.pan.value = clamp(r.pan / 100, -1, 1);
           tail = tail.connect(p);
         }
-        tail.connect(!r.filter && brightness ? brightness : input);
+        tail.connect(!r.filter && brightness ? brightness : dest);
 
-        const offset = ((r.offset ?? 0) + Math.random() * (r.offsetRandom ?? 0)) / r.rate;
+        let offset = ((r.offset ?? 0) + Math.random() * (r.offsetRandom ?? 0)) / r.rate;
+        if (legato) offset = Math.min(offset + LEGATO_SKIP, buf.duration * 0.4);
+        offset = Math.min(offset, buf.duration - 0.01);
+
+        const srcs: AudioBufferSourceNode[] = [];
+        const source = (at: number, from: number, fadeIn: number) => {
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+          src.playbackRate.value = rate;
+          let node: AudioNode = src;
+          if (fadeIn > 0) {
+            const xf = this.ctx.createGain();
+            xf.gain.setValueAtTime(0, at);
+            xf.gain.setValueCurveAtTime(EQUAL_POWER_IN, at, fadeIn);
+            node = src.connect(xf);
+          }
+          node.connect(entry);
+          src.start(at, from);
+          srcs.push(src);
+          return { src, node };
+        };
+
         let end = Infinity;
+        const first = source(t0, offset, 0);
         if (r.loop) {
-          src.loop = true;
-          src.loopStart = r.loop[0] / r.rate;
-          src.loopEnd = r.loop[1] / r.rate;
+          first.src.loop = true;
+          first.src.loopStart = r.loop[0] / r.rate;
+          first.src.loopEnd = r.loop[1] / r.rate;
         } else {
-          end = t0 + Math.max(0, buf.duration - offset) / rate;
+          end = t0 + (buf.duration - offset) / rate;
+          const oneShot = forcedOneShot || !!r.oneShot;
+          const need = req.duration !== undefined ? t0 + req.duration + clamp(req.release ?? r.release, 0.05, 4) : 0;
+          if (!oneShot && need > end - 0.3) {
+            // Longer than the recording: keep crossfading back into the steady middle of the sample
+            // (past the attack, before the recorded release).
+            const span = buf.duration - offset;
+            const loopFrom = offset + span * 0.3;
+            const loopTo = offset + span * 0.75;
+            let prev = first;
+            let switchAt = t0 + (loopTo - offset) / rate - LOOP_FADE;
+            while (switchAt < need) {
+              const out = this.ctx.createGain();
+              prev.node.disconnect();
+              prev.node.connect(out).connect(entry);
+              out.gain.setValueAtTime(1, switchAt);
+              out.gain.setValueCurveAtTime(EQUAL_POWER_OUT, switchAt, LOOP_FADE);
+              prev.src.stop(switchAt + LOOP_FADE);
+              prev = source(switchAt, loopFrom, LOOP_FADE);
+              end = switchAt + (buf.duration - loopFrom) / rate;
+              switchAt += (loopTo - loopFrom) / rate - LOOP_FADE;
+            }
+          }
         }
         if (sustain === 0 && decay > 0) end = Math.min(end, t0 + attack + hold + decay * 1.2);
-        src.start(t0, Math.min(offset, buf.duration - 0.01));
-        if (Number.isFinite(end)) src.stop(end);
+        if (Number.isFinite(end)) srcs[srcs.length - 1].stop(end);
 
         let vibrato: OscillatorNode | undefined;
         if (r.vibrato) {
@@ -463,14 +546,16 @@ export class AudioEngine {
           depth.gain.setValueAtTime(0, t0);
           depth.gain.setValueAtTime(0, t0 + r.vibrato.delay);
           depth.gain.linearRampToValueAtTime(r.vibrato.depth, t0 + r.vibrato.delay + Math.max(0.05, r.vibrato.fade));
-          vibrato.connect(depth).connect(src.detune);
+          vibrato.connect(depth);
+          for (const s of srcs) depth.connect(s.detune);
           vibrato.start(t0);
           if (Number.isFinite(end)) vibrato.stop(end);
         }
+        if (motorPitch) for (const s of srcs) motorPitch.connect(s.detune);
 
         voices.push({
-          src, gain, vibrato,
-          release: clamp(r.release, 0.05, 4),
+          srcs, gain, vibrato,
+          release: clamp(req.release ?? r.release, 0.05, 4),
           end,
           oneShot: forcedOneShot || !!r.oneShot,
         });
@@ -479,7 +564,13 @@ export class AudioEngine {
 
     if (!voices.length) {
       (brightness as BiquadFilterNode | null)?.disconnect();
+      motorOsc?.stop();
+      expr?.disconnect();
       return null;
+    }
+    if (motorOsc) {
+      const last = Math.max(...voices.map((vc) => vc.end));
+      motorOsc.stop(Number.isFinite(last) ? last : time + 60);
     }
 
     let stopped = false;
@@ -494,7 +585,7 @@ export class AudioEngine {
           if ('cancelAndHoldAtTime' in g) g.cancelAndHoldAtTime(t);
           g.setTargetAtTime(0, t, vc.release / 4);
           const off = Math.min(vc.end, t + vc.release * 1.5);
-          vc.src.stop(off);
+          for (const s of vc.srcs) s.stop(off);
           vc.vibrato?.stop(off);
         }
       },

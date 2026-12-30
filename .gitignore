@@ -1,5 +1,5 @@
 node_modules/
 dist/
 vendor/
-public/samples/
 tools/__pycache__/
+Screenshot*.png
