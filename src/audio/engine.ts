@@ -79,6 +79,41 @@ export interface NoteRequest {
   expression?: [number, number][];
   /** The vibraphone's motor: a gentle pulse in volume and pitch. */
   motor?: boolean;
+  /**
+   * Land the recording's loudest moment this many seconds after `time` (a cymbal
+   * swell's climax, at the end of its note): start partway in if its build is
+   * longer, or later if shorter.
+   */
+  peakAt?: number;
+}
+
+/**
+ * Seconds into a recording where it arrives at its loudest: the first moment its
+ * level (smoothed over 250 ms) is within 1.5 dB of the top. A swell often holds
+ * its top for a while; its climax is where it gets there.
+ */
+const peakTimes = new WeakMap<AudioBuffer, number>();
+function peakTime(buf: AudioBuffer): number {
+  let t = peakTimes.get(buf);
+  if (t === undefined) {
+    const x = buf.getChannelData(0);
+    const step = Math.round(0.05 * buf.sampleRate);
+    const power: number[] = [];
+    for (let i = 0; i + step <= x.length; i += step) {
+      let sum = 0;
+      for (let j = i; j < i + step; j++) sum += x[j] * x[j];
+      power.push(sum / step);
+    }
+    const db = power.map((_, i) => {
+      const near = power.slice(Math.max(0, i - 2), i + 3);
+      return 10 * Math.log10(near.reduce((a, b) => a + b, 0) / near.length + 1e-12);
+    });
+    const top = Math.max(...db);
+    const i = db.findIndex((v) => v >= top - 1.5);
+    t = ((i + 0.5) * step) / buf.sampleRate;
+    peakTimes.set(buf, t);
+  }
+  return t;
 }
 
 /** Sonatina's legato patches start the joined note this far in (10000 samples at 44.1 kHz), fading in over ATTACK. */
@@ -87,8 +122,158 @@ const LEGATO_ATTACK = 0.15;
 /** Notes longer than their sample carry on by crossfading back into its steady middle. */
 const LOOP_FADE = 0.45;
 
+/**
+ * Where to loop a recording that's shorter than the note: inside its longest
+ * steady stretch (recordings have bow changes and breaths that dip in level, and
+ * end with the player letting go), with the two ends at matching levels.
+ * Seconds into the buffer; null if there's no steady stretch long enough.
+ */
+const loopSpans = new WeakMap<AudioBuffer, [number, number] | null>();
+export function steadySpan(buf: AudioBuffer): [number, number] | null {
+  if (loopSpans.has(buf)) return loopSpans.get(buf) ?? null;
+  const W = 0.05; // window, seconds
+  const data = buf.getChannelData(0);
+  const step = Math.round(W * buf.sampleRate);
+  const db: number[] = [];
+  for (let i = 0; i + step <= data.length; i += step) {
+    let sum = 0;
+    for (let j = i; j < i + step; j++) sum += data[j] * data[j];
+    db.push(10 * Math.log10(sum / step + 1e-12));
+  }
+  let span: [number, number] | null = null;
+  const fade = Math.ceil(LOOP_FADE / W);
+  if (db.length > fade * 4) {
+    const body = db.slice(Math.round(0.4 / W), Math.round(db.length * 0.7)).sort((a, b) => a - b);
+    const steady = body[Math.floor(body.length / 2)] ?? -120;
+    // Sharp events (a bow change, a breath) stand out from the level around them;
+    // a slow swell doesn't, and loops without a seam as long as its ends match.
+    // Smoothed over 150 ms first, so vibrato doesn't count.
+    const smooth = db.map((_, i) => {
+      const near = db.slice(Math.max(0, i - 1), i + 2);
+      return near.reduce((x, y) => x + y, 0) / near.length;
+    });
+    const HALF = Math.round(0.5 / W);
+    const local = smooth.map((_, i) => {
+      const near = smooth.slice(Math.max(0, i - HALF), i + HALF + 1).sort((x, y) => x - y);
+      return near[Math.floor(near.length / 2)];
+    });
+    const good = (i: number) => Math.abs(smooth[i] - local[i]) < 5 && db[i] > steady - 10 && db[i] < steady + 6;
+    // Runs free of them, after the attack and before the player lets go.
+    const runs: [number, number][] = [];
+    let runStart = -1;
+    for (let i = Math.round(0.8 / W); i <= db.length; i++) { // well past the attack
+      const ok = i < db.length && good(i);
+      if (ok && runStart < 0) runStart = i;
+      if (!ok && runStart >= 0) {
+        runs.push([runStart, i]);
+        runStart = -1;
+      }
+    }
+    // The longest clean run: the fewer the crossfades, the less a held note repeats itself.
+    // (The first clean run, if it's nearly as long: everything before the loop's end is
+    // heard on the first pass, so a bow change there is better left out.)
+    const len = (r: [number, number]) => r[1] - r[0];
+    const longest = runs.reduce<[number, number]>((x, r) => (len(r) > len(x) ? r : x), [0, 0]);
+    const best = runs.find((r) => r[0] < Math.round(1.5 / W) && len(r) >= len(longest) * 0.6) ?? longest;
+    const [a, b] = [best[0] + 1, best[1] - 1]; // a window's margin from each edge
+    if (b - a >= fade * 3) {
+      // Ends at matching levels: compare what fades in after the start with what fades out before the end.
+      const mean = (i: number) => db.slice(i, i + fade).reduce((x, y) => x + y, 0) / fade;
+      const third = Math.max(1, Math.floor((b - a) / 8)); // ends near the run's edges: keep the loop long
+      let pick: [number, number] = [a, b];
+      let cost = Infinity;
+      for (let i = a; i < a + third; i++) {
+        for (let j = b; j > b - third; j--) {
+          const c = Math.abs(mean(i) - mean(j - fade)) - (j - i) * 0.002; // prefer longer loops a little
+          if (c < cost) [cost, pick] = [c, [i, j]];
+        }
+      }
+      span = [pick[0] * W, pick[1] * W];
+    }
+  }
+  loopSpans.set(buf, span);
+  return span;
+}
+
+/** How a recording loops: its span, the crossfade's length, and the crossfade's gain curves. */
+interface LoopPlan {
+  from: number;
+  to: number;
+  fade: number;
+  fadeIn: Float32Array<ArrayBuffer>;
+  fadeOut: Float32Array<ArrayBuffer>;
+}
+const loopPlans = new WeakMap<AudioBuffer, LoopPlan | null>();
+
+/**
+ * Crossfade curves that keep the level steady for two signals this alike
+ * (r: their correlation). Two unrelated sounds add in power (an equal-power
+ * fade); two moments of the same held note partly add in step, and an
+ * equal-power fade would swell in the middle, like a new bow stroke.
+ */
+function fadeCurves(r: number): [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] {
+  const n = 64;
+  const fin = new Float32Array(n);
+  const fout = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = i / (n - 1);
+    const s = 1 / Math.sqrt(a * a + (1 - a) * (1 - a) + 2 * r * a * (1 - a));
+    fin[i] = a * s;
+    fout[i] = (1 - a) * s;
+  }
+  return [fin, fout];
+}
+
+/**
+ * The loop for a recording, from its steady span: the start nudged (by up to
+ * 25 ms) so its waveform lines up with the waveform where the loop ends, and
+ * crossfade curves fitted to how alike the two ends then are.
+ */
+export function loopPlan(buf: AudioBuffer): LoopPlan | null {
+  if (loopPlans.has(buf)) return loopPlans.get(buf) ?? null;
+  const span = steadySpan(buf);
+  let plan: LoopPlan | null = null;
+  if (span) {
+    const sr = buf.sampleRate;
+    const x = buf.getChannelData(0);
+    const fade = clamp((span[1] - span[0]) * 0.25, LOOP_FADE, 1.2);
+    const out0 = Math.round((span[1] - fade) * sr); // where the outgoing copy is when the crossfade starts
+    let from = Math.round(span[0] * sr);
+    // Line the waves up where both copies are equally loud: the middle of the crossfade.
+    const mid = Math.round((fade / 2 - 0.1) * sr);
+    const len = Math.round(0.2 * sr);
+    const corr = (a: number, b: number, n: number, step: number) => {
+      let xy = 0, xx = 0, yy = 0;
+      for (let k = 0; k < n; k += step) {
+        const u = x[a + k] ?? 0, v = x[b + k] ?? 0;
+        xy += u * v; xx += u * u; yy += v * v;
+      }
+      return xy / Math.sqrt(xx * yy + 1e-20);
+    };
+    const reach = Math.round(0.025 * sr);
+    let bestLag = 0, bestR = -Infinity;
+    for (let lag = -reach; lag <= reach; lag++) {
+      if (from + lag < 0) continue;
+      const r = corr(out0 + mid, from + lag + mid, len, 2);
+      if (r > bestR) [bestR, bestLag] = [r, lag];
+    }
+    from += bestLag;
+    // How alike the copies are across the whole crossfade (vibrato drifts them apart).
+    const r = clamp(corr(out0, from, Math.round(fade * sr), 4), -0.5, 0.95);
+    const [fadeIn, fadeOut] = fadeCurves(r);
+    plan = { from: from / sr, to: span[1], fade, fadeIn, fadeOut };
+  }
+  loopPlans.set(buf, plan);
+  return plan;
+}
+
 export interface NoteHandle {
-  stop(time?: number): void;
+  /**
+   * Let the note go at a time (now by default). A later call can still bring
+   * the end earlier. `cut` stops it the way pausing should: quickly, even
+   * notes that would ring on (pizzicato, percussion), and notes not yet begun don't start.
+   */
+  stop(time?: number, cut?: boolean): void;
 }
 
 /** Where each instrument sits on stage: pan (-1 left..1 right), reverb send (farther back = more). */
@@ -135,8 +320,6 @@ const ONE_SHOT_ARTICULATIONS = new Set(['staccato', 'pizzicato']);
 const ONE_SHOT_INSTRUMENTS = new Set([
   'timpani', 'percussion', 'glockenspiel', 'crotales', 'xylophone', 'marimba', 'tubular-bells', 'harp',
 ]);
-/** Short articulations are not blended between dynamic layers (it would double the attack). */
-const NO_CROSSFADE = new Set(['staccato', 'pizzicato']);
 
 const dbToGain = (db: number) => Math.pow(10, db / 20);
 /** Equal-power crossfade curves, so a crossfade doesn't dip in the middle. */
@@ -307,10 +490,12 @@ export class AudioEngine {
   /**
    * Which regions a note plays, with weights. Follows SFZ rules (key and
    * velocity ranges, round-robin, random) and plays every matching group,
-   * since some patches stack groups. Sustained notes also blend between the
-   * two nearest recorded dynamics within a group.
+   * since some patches stack groups. Each note plays the one recorded dynamic
+   * its velocity falls in (two different takes played together drift in and
+   * out of phase: a held note swells and dips as if re-bowed); its loudness
+   * still follows the velocity exactly.
    */
-  private pick(rrKey: string, regions: Region[], key: number, velocity: number, blend: boolean): Pick[] {
+  private pick(rrKey: string, regions: Region[], key: number, velocity: number): Pick[] {
     let cands = regions.filter((r) => key >= r.lokey && key <= r.hikey);
     if (!cands.length) {
       // Slightly out of range: stretch the nearest sample a few semitones.
@@ -343,21 +528,6 @@ export class AudioEngine {
         if (!layers.has(id)) layers.set(id, r);
       }
       const sorted = [...layers.values()].sort((a, b) => a.lovel - b.lovel);
-
-      if (blend && sorted.length > 1) {
-        const centers = sorted.map((r) => (r.lovel + r.hivel) / 2);
-        const last = sorted.length - 1;
-        if (velocity <= centers[0]) picks.push({ region: sorted[0], weight: 1 });
-        else if (velocity >= centers[last]) picks.push({ region: sorted[last], weight: 1 });
-        else {
-          let i = 0;
-          while (velocity > centers[i + 1]) i++;
-          const t = (velocity - centers[i]) / (centers[i + 1] - centers[i]);
-          picks.push({ region: sorted[i], weight: Math.cos((t * Math.PI) / 2) });
-          picks.push({ region: sorted[i + 1], weight: Math.sin((t * Math.PI) / 2) });
-        }
-        continue;
-      }
 
       let hits = members.filter((r) => velocity >= r.lovel && velocity <= r.hivel);
       if (!hits.length) {
@@ -406,7 +576,6 @@ export class AudioEngine {
     const velocity = clamp(Math.round(req.velocity), 1, 127);
     const v = velocity / 127;
     const forcedOneShot = ONE_SHOT_ARTICULATIONS.has(articulation) || ONE_SHOT_INSTRUMENTS.has(req.instrument);
-    const blend = !NO_CROSSFADE.has(articulation);
     const input = this.channel(req.instrument);
 
     // Volume changes while the note sounds (hairpins), and the vibraphone's motor.
@@ -440,17 +609,26 @@ export class AudioEngine {
 
     art.layers.forEach((layer, li) => {
       const rrKey = `${req.instrument}/${articulation}/${li}`;
-      for (const { region: r, weight } of this.pick(rrKey, layer.regions, req.key, velocity, blend)) {
+      for (const { region: r, weight } of this.pick(rrKey, layer.regions, req.key, velocity)) {
         const buf = this.buffers.get(`${req.instrument}/${r.file}`);
         if (!buf) continue;
         const rate = Math.pow(2, (req.key - r.center + r.tune / 100) / 12);
         const vt = r.ampVeltrack ?? 1;
         const peak = dbToGain(r.volume + layer.gain) * (1 - vt + vt * Math.pow(v, 1.5)) * weight;
-        const t0 = time + (r.delay ?? 0) + Math.random() * (r.delayRandom ?? 0);
+        let t0 = time + (r.delay ?? 0) + Math.random() * (r.delayRandom ?? 0);
+        // A swell placed so its climax lands where asked: skip into its build, or wait.
+        let skip = 0;
+        if (req.peakAt !== undefined) {
+          const build = (peakTime(buf) - (r.offset ?? 0) / r.rate) / rate;
+          if (build > req.peakAt) skip = (build - req.peakAt) * rate;
+          else t0 += req.peakAt - build;
+        }
         const legato = !!req.legato && !forcedOneShot && !r.oneShot;
         const attack = legato
           ? Math.max(LEGATO_ATTACK, r.attack)
-          : Math.max(0.003, r.attack + (r.vel2attack ?? 0) * v);
+          : skip > 0
+            ? 0.08 // coming in partway through a swell: no click
+            : Math.max(0.003, r.attack + (r.vel2attack ?? 0) * v);
         const hold = r.hold ?? 0;
         const decay = Math.max(0, (r.decay ?? 0) + (r.vel2decay ?? 0) * v);
         const sustain = r.sustain ?? 1;
@@ -484,10 +662,11 @@ export class AudioEngine {
 
         let offset = ((r.offset ?? 0) + Math.random() * (r.offsetRandom ?? 0)) / r.rate;
         if (legato) offset = Math.min(offset + LEGATO_SKIP, buf.duration * 0.4);
+        offset += skip;
         offset = Math.min(offset, buf.duration - 0.01);
 
         const srcs: AudioBufferSourceNode[] = [];
-        const source = (at: number, from: number, fadeIn: number) => {
+        const source = (at: number, from: number, fadeIn: number, curve = EQUAL_POWER_IN) => {
           const src = this.ctx.createBufferSource();
           src.buffer = buf;
           src.playbackRate.value = rate;
@@ -495,7 +674,7 @@ export class AudioEngine {
           if (fadeIn > 0) {
             const xf = this.ctx.createGain();
             xf.gain.setValueAtTime(0, at);
-            xf.gain.setValueCurveAtTime(EQUAL_POWER_IN, at, fadeIn);
+            xf.gain.setValueCurveAtTime(curve, at, fadeIn);
             node = src.connect(xf);
           }
           node.connect(entry);
@@ -518,20 +697,25 @@ export class AudioEngine {
             // Longer than the recording: keep crossfading back into the steady middle of the sample
             // (past the attack, before the recorded release).
             const span = buf.duration - offset;
-            const loopFrom = offset + span * 0.3;
-            const loopTo = offset + span * 0.75;
+            const plan = loopPlan(buf);
+            const fits = plan && plan.from > offset;
+            const loopFrom = fits ? plan.from : offset + span * 0.3;
+            const loopTo = fits ? plan.to : offset + span * 0.75;
+            const xf = fits ? plan.fade : LOOP_FADE;
+            const fadeIn = fits ? plan.fadeIn : EQUAL_POWER_IN;
+            const fadeOut = fits ? plan.fadeOut : EQUAL_POWER_OUT;
             let prev = first;
-            let switchAt = t0 + (loopTo - offset) / rate - LOOP_FADE;
+            let switchAt = t0 + (loopTo - offset) / rate - xf;
             while (switchAt < need) {
               const out = this.ctx.createGain();
               prev.node.disconnect();
               prev.node.connect(out).connect(entry);
               out.gain.setValueAtTime(1, switchAt);
-              out.gain.setValueCurveAtTime(EQUAL_POWER_OUT, switchAt, LOOP_FADE);
-              prev.src.stop(switchAt + LOOP_FADE);
-              prev = source(switchAt, loopFrom, LOOP_FADE);
+              out.gain.setValueCurveAtTime(fadeOut, switchAt, xf);
+              prev.src.stop(switchAt + xf);
+              prev = source(switchAt, loopFrom, xf, fadeIn);
               end = switchAt + (buf.duration - loopFrom) / rate;
-              switchAt += (loopTo - loopFrom) / rate - LOOP_FADE;
+              switchAt += (loopTo - loopFrom) / rate - xf;
             }
           }
         }
@@ -573,21 +757,38 @@ export class AudioEngine {
       motorOsc.stop(Number.isFinite(last) ? last : time + 60);
     }
 
-    let stopped = false;
+    let stopAt = Infinity; // when it's let go
+    let cutAt = Infinity; // when it's cut short, ringing notes too
     const handle: NoteHandle = {
-      stop: (at = this.now) => {
-        if (stopped) return;
-        stopped = true;
-        const t = Math.max(at, time + 0.01, this.now);
+      stop: (at = this.now, cut = false) => {
+        const t = Math.max(at, this.now);
+        if (t >= (cut ? cutAt : stopAt)) return; // already ending sooner
+        const afterRelease = t >= stopAt; // only what rings on is left to cut
+        stopAt = Math.min(stopAt, t);
+        if (cut) cutAt = t;
         for (const vc of voices) {
-          if (vc.oneShot || t >= vc.end) continue;
+          if (afterRelease && !vc.oneShot) continue;
+          if (t <= time) {
+            // Not begun yet: it never starts.
+            for (const s of vc.srcs) s.stop(time);
+            vc.vibrato?.stop(time);
+            continue;
+          }
+          if ((vc.oneShot && !cut) || t >= vc.end) continue;
+          const release = cut ? 0.06 : vc.release;
           const g = vc.gain.gain;
-          if ('cancelAndHoldAtTime' in g) g.cancelAndHoldAtTime(t);
-          g.setTargetAtTime(0, t, vc.release / 4);
-          const off = Math.min(vc.end, t + vc.release * 1.5);
+          // (Firefox lacks cancelAndHoldAtTime: there, hold the level the note has now.)
+          if (typeof g.cancelAndHoldAtTime === 'function') g.cancelAndHoldAtTime(t);
+          else {
+            g.cancelScheduledValues(t);
+            g.setValueAtTime(g.value, t);
+          }
+          g.setTargetAtTime(0, t, release / 4);
+          const off = Math.min(vc.end, t + release * 1.5);
           for (const s of vc.srcs) s.stop(off);
           vc.vibrato?.stop(off);
         }
+        if (cut) motorOsc?.stop(Math.max(t, time) + 0.1);
       },
     };
 
@@ -598,9 +799,7 @@ export class AudioEngine {
 
     if (req.duration !== undefined) handle.stop(time + req.duration);
     else if (voices.every((vc) => !Number.isFinite(vc.end) && !vc.oneShot)) {
-      // Safety net for looped notes nobody stops.
-      handle.stop(time + 120);
-      stopped = false;
+      handle.stop(time + 120); // safety net for looped notes nobody stops
     }
     return handle;
   }

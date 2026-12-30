@@ -1,4 +1,4 @@
-# Build Quire and publish it to GitHub Pages on every push to main.
+# Build Segno and publish it to GitHub Pages on every push to main.
 name: Publish to GitHub Pages
 
 on:

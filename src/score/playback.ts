@@ -21,6 +21,8 @@ export interface ScheduledNote {
   expression?: [number, number][];
   /** The vibraphone's motor is running. */
   motor?: boolean;
+  /** A cymbal swell: seconds after `time` at which the recording's climax should land (the end of the note). */
+  peakAt?: number;
 }
 
 export interface Timeline {
@@ -38,6 +40,13 @@ const LEGATO_ARTICULATIONS = new Set(['sustain', 'sustain-nv', 'sustain-vib', 'm
 /** How long slurred notes overlap, and how fast the earlier one fades under the next. */
 const LEGATO_OVERLAP = 0.06;
 const LEGATO_RELEASE = 0.3;
+/**
+ * The kit's cymbal swell (the sound written in a score) and the three
+ * recordings it plays: each key's seconds from its start to its climax.
+ * A swell climaxes where its note ends, played with the one that fits best.
+ */
+const SWELL = 50;
+const SWELLS: [key: number, peak: number][] = [[47, 1.25], [48, 3.5], [50, 7]];
 
 /** A staff's loudness over time, from its dynamics and hairpins. */
 class Envelope {
@@ -228,15 +237,17 @@ export function buildTimeline(score: Score, available: Record<string, string[]>,
         if (connect) gate = 1;
 
         const still = new Map<number, Open>();
+        const here = new Map<number, Open>(); // what each pitch of this note is sounding as
         for (const h of e.notes) {
           const key = def.kit ? h.sound ?? 38 : midiOf(h.pitch);
           const prev = sounding.get(key);
           if (prev && prev.endTick === at) {
-            // Continuation of a tie: the note already sounding carries on.
+            // Continuation of a tie, or the same pitch slurred on: the note already sounding carries on.
             prev.endTick = at + len;
             prev.lastLen = len;
             prev.gate = gate;
             prev.connect = connect;
+            here.set(key, prev);
             if (h.tie) still.set(key, prev);
             continue;
           }
@@ -248,7 +259,12 @@ export function buildTimeline(score: Score, available: Record<string, string[]>,
             motor: motor && part.instrument === 'vibraphone' ? true : undefined,
           };
           all.push(n);
+          here.set(key, n);
           if (h.tie) still.set(key, n);
+        }
+        // Under a slur, a pitch that comes again in the next note isn't played afresh: it carries on.
+        if (connect && sustaining && canJoin) {
+          for (const [key, n] of here) if (!still.has(key)) still.set(key, n);
         }
         sounding = still;
       }
@@ -258,6 +274,12 @@ export function buildTimeline(score: Score, available: Record<string, string[]>,
         if (n.startTick < origin) continue; // before the start point
         const start = secAt(n.startTick);
         const whole = secAt(n.endTick) - start;
+        if (def.kit && n.key === SWELL) {
+          // The build that's nearest the note's length, so least is cut off or waited for.
+          const fit = (peak: number) => Math.abs(Math.log(peak / whole));
+          n.key = SWELLS.reduce((a, b) => (fit(b[1]) < fit(a[1]) ? b : a))[0];
+          n.peakAt = whole;
+        }
         const last = secAt(n.endTick) - secAt(n.endTick - n.lastLen);
         n.time = start - t0 + (Math.random() - 0.5) * 0.008;
         n.duration = whole - last * (1 - n.gate);

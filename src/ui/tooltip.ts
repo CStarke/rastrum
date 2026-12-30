@@ -1,5 +1,5 @@
 /**
- * Tooltips in Quire's style, for anything with a `data-tip` attribute
+ * Tooltips in Segno's style, for anything with a `data-tip` attribute
  * (browser tooltips can't be styled). Shown after a short pause, below the
  * element, or above it near the bottom of the screen.
  */

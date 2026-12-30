@@ -19,8 +19,19 @@ import { enhanceSelect, refreshSelect } from '../ui/select';
 import { glyphIcon, fitAllGlyphs } from '../ui/glyph';
 import { installTooltips } from '../ui/tooltip';
 
-const STORAGE_KEY = 'quire.score.v1';
-const PREFS_KEY = 'quire.prefs.v1';
+const STORAGE_KEY = 'segno.score.v1';
+const PREFS_KEY = 'segno.prefs.v1';
+const CLIP_KEY = 'segno.clipboard.v1';
+
+// Segno was first called Quire: bring over a score, settings and clipboard saved
+// under the old name, once, and remove the old copies. Old files still open.
+const OLD_NAME = 'quire';
+for (const key of [STORAGE_KEY, PREFS_KEY, CLIP_KEY]) {
+  const old = key.replace(/^segno/, OLD_NAME);
+  const saved = localStorage.getItem(old);
+  if (saved !== null && localStorage.getItem(key) === null) localStorage.setItem(key, saved);
+  localStorage.removeItem(old);
+}
 const DEFAULT_PREFS: Prefs = { concert: false, layout: 'scroll', paper: true };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -47,7 +58,6 @@ let hairpinMode: Hairpin | null = null;
 let afterTriplet: { dur: DurationValue; dots: number } | null = null;
 /** A selected range: from the note it started on to the one it's been stretched to (`selection` follows the head). */
 let range: { anchor: Loc; head: Loc } | null = null;
-const CLIP_KEY = 'quire.clipboard.v1';
 
 /** Once the input cursor has left the triplet, go back to the note value from before it. */
 function leaveTuplet() {
@@ -882,7 +892,7 @@ async function play() {
         const h = engine.playNote({
           instrument: n.instrument, articulation: n.articulation, key: n.key, velocity: n.velocity,
           time: t0 + n.time, duration: n.duration, legato: n.legato, release: n.release,
-          expression: n.expression, motor: n.motor,
+          expression: n.expression, motor: n.motor, peakAt: n.peakAt,
         });
         if (h) handles.push({ h, end: t0 + n.time + n.duration });
       } catch {
@@ -950,7 +960,7 @@ async function play() {
     clearInterval(scheduler);
     cancelAnimationFrame(raf);
     const now = engine.now;
-    for (const { h } of handles) h.stop(now);
+    for (const { h } of handles) h.stop(now, true);
     finish();
   }
   function finish() {
@@ -972,12 +982,12 @@ type PickerWindow = Window & {
   showSaveFilePicker?: (o: object) => Promise<FileSystemFileHandleLike>;
   showOpenFilePicker?: (o: object) => Promise<FileSystemFileHandleLike[]>;
 };
-const FILE_TYPES = [{ description: 'Quire score', accept: { 'application/json': ['.quire'] } }];
+const FILE_TYPES = [{ description: 'Segno score', accept: { 'application/json': ['.segno', `.${OLD_NAME}`] } }];
 
 async function save(as = false) {
   const blob = new Blob([JSON.stringify(score, null, 1)], { type: 'application/json' });
   const w = window as PickerWindow;
-  const name = `${(score.title || 'Untitled').replace(/[\\/:*?"<>|]+/g, '').trim() || 'Untitled'}.quire`;
+  const name = `${(score.title || 'Untitled').replace(/[\\/:*?"<>|]+/g, '').trim() || 'Untitled'}.segno`;
   if (w.showSaveFilePicker) {
     try {
       if (!fileHandle || as) fileHandle = await w.showSaveFilePicker({ suggestedName: name, types: FILE_TYPES });
@@ -1022,11 +1032,11 @@ async function openText(text: string, handle: FileSystemFileHandleLike | null) {
   try {
     s = JSON.parse(text);
   } catch {
-    setHint("That file isn't a Quire score.");
+    setHint("That file isn't a Segno score.");
     return;
   }
   if (!validScore(s)) {
-    setHint("That file isn't a Quire score (or it's from a newer version).");
+    setHint("That file isn't a Segno score (or it's from a newer version).");
     return;
   }
   history.push(score);
@@ -1078,7 +1088,7 @@ function renderHeader() {
   title.dataset.placeholder = 'Title';
   $('score-tempo-mark').innerHTML = `<span class="smufl">\uECA5</span> = ${score.tempo}`;
   if (document.activeElement !== $('tempo')) $<HTMLInputElement>('tempo').value = String(score.tempo);
-  document.title = `${score.title || 'Untitled'} · Quire`;
+  document.title = `${score.title || 'Untitled'} · Segno`;
 }
 
 function renderToolbar() {
@@ -1863,7 +1873,7 @@ void document.fonts.load('30pt Bravura').then(() => {
 });
 
 /** For tests: the live score and a few handles. */
-(window as unknown as { quire: object }).quire = {
+(window as unknown as { segno: object }).segno = {
   get score() { return score; },
   render,
   ticksOf,

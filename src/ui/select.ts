@@ -3,7 +3,7 @@ import { openMenu, type MenuItem } from './menu';
 /**
  * Vellum-style drop-down lists. A native <select> can't be styled when open,
  * so it stays hidden (it still holds the value, fires `change` and submits
- * with its form) and a button opens a Quire menu instead.
+ * with its form) and a button opens a Segno menu instead.
  */
 
 const buttons = new WeakMap<HTMLSelectElement, HTMLButtonElement>();

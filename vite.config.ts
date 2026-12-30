@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite';
 
-// GitHub Pages serves the site from /quire/ (the repository's name), not the
+// GitHub Pages serves the site from /segno/ (the repository's name), not the
 // root, so the built site (and `vite preview` of it) loads its scripts, fonts
 // and samples from there. The dev server keeps serving from the root.
 export default defineConfig(({ command, isPreview }) => ({
-  base: command === 'build' || isPreview ? '/quire/' : '/',
+  base: command === 'build' || isPreview ? '/segno/' : '/',
 }));

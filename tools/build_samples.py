@@ -1,4 +1,4 @@
-"""Build browser-ready sample sets for Quire.
+"""Build browser-ready sample sets for Segno.
 
 Sources:
   VSCO 2 Community Edition  (vendor/VSCO-2-CE + SFZ mappings in vendor/sfz)          CC0
@@ -225,6 +225,43 @@ def layer_level(inst_id: str, art: str, regions: list[dict]) -> float | None:
     return measured[len(measured) // 2] if measured else None
 
 
+# How far a sustained sample's level may be evened out (dB either way).
+EVEN_LIMIT = 12
+
+
+def even_regions(inst_id: str, art: str, regions: list[dict]) -> float | None:
+    """
+    Even out a sustained layer note by note. The recordings weren't level-matched
+    (VSCO's solo bass, for one, spans 22 dB from note to note), so slurred notes
+    jumped in loudness and sounded re-bowed. Each sample's held level is brought
+    to the median of its dynamic layer, through its region volume. Returns the
+    largest change made.
+    """
+    if art in SHORT_ARTICULATIONS or inst_id in PERCUSSIVE or not regions:
+        return None
+
+    def measure(r: dict) -> float | None:
+        start = r.get("offset", 0) / r["rate"] + 0.25
+        return rms_db(OUT / inst_id / r["file"], start, 2.25)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        levels = list(pool.map(measure, regions))
+    bands: dict[tuple, list[float]] = {}
+    for r, lv in zip(regions, levels):
+        if lv is not None:
+            bands.setdefault((r["lovel"], r["hivel"], r.get("group", 0)), []).append(lv + r["volume"])
+    biggest = 0.0
+    for r, lv in zip(regions, levels):
+        band = bands.get((r["lovel"], r["hivel"], r.get("group", 0)))
+        if lv is None or not band or len(band) < 3:
+            continue
+        target = sorted(band)[len(band) // 2]
+        change = max(-EVEN_LIMIT, min(EVEN_LIMIT, target - (lv + r["volume"])))
+        r["volume"] = round(r["volume"] + change, 1)
+        biggest = max(biggest, abs(change))
+    return biggest
+
+
 def sustain_range(manifest: dict) -> list[int]:
     """Lowest and highest MIDI key the sustain samples cover."""
     keys = [k for layer in manifest["articulations"]["sustain"]["layers"]
@@ -285,6 +322,9 @@ def main(selected: list[str]) -> int:
             # Stacked layers share the target, so together they land on it.
             share = 10 * math.log10(len(layers))
             for layer in layers:
+                evened = even_regions(inst_id, art, layer["regions"])
+                if evened:
+                    gains.append(f"{art} evened up to {evened:.0f} dB")
                 level = layer_level(inst_id, art, layer["regions"])
                 layer["gain"] = round(TARGET_DB[inst_id] - share - level, 1) if level is not None else 0.0
             gains.append(f"{art} " + "/".join(f"{l['gain']:+.1f}" for l in layers))
