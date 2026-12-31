@@ -1,8 +1,8 @@
-# Segno
+# Rastrum
 
-An orchestral notation app for writing music and hearing it played by real recorded instruments, with scores you can print. Segno runs in the browser and shares its look with Vellum: an old private library, kept quiet.
+An orchestral notation app for writing music and hearing it played by real recorded instruments, with scores you can print. Rastrum runs in the browser and shares its look with Vellum: an old private library, kept quiet.
 
-A *segno* (Italian for "sign") is the mark 𝄋 printed in a score for a repeat to jump back to: *dal segno*, "from the sign".
+A *rastrum* is the five-nibbed pen once used to rule staff lines onto blank paper, before music paper came printed.
 
 > **Status:** early. You can write a score, hear it played, and print it. MusicXML import and export are still to come.
 
@@ -20,7 +20,7 @@ git clone --depth 1 https://github.com/sgossner/VSCO-2-CE.git vendor/VSCO-2-CE
 git clone --depth 1 https://github.com/peastman/sso.git vendor/sso
 # VSCO's SFZ mapping files go in vendor/sfz/ (see "Samples" below)
 
-# Convert the samples Segno uses for the browser (~260 MB output in public/samples/)
+# Convert the samples Rastrum uses for the browser (~260 MB output in public/samples/)
 npm run samples
 
 npm run dev        # then open http://localhost:5173
@@ -32,7 +32,7 @@ The converted samples in `public/samples/` are committed, so a fresh clone plays
 
 ### Publishing
 
-Every push to `main` builds Segno and publishes it to GitHub Pages at **https://cstarke.github.io/segno/** (see `.github/workflows/pages.yml`). In the repository's **Settings → Pages**, **Source** must be set to **GitHub Actions**. To try the published build locally, run `npm run build`, then `npx vite preview` and open http://localhost:4173/segno/.
+Every push to `main` builds Rastrum and publishes it to GitHub Pages at **https://cstarke.github.io/rastrum/** (see `.github/workflows/pages.yml`). In the repository's **Settings → Pages**, **Source** must be set to **GitHub Actions**. To try the published build locally, run `npm run build`, then `npx vite preview` and open http://localhost:4173/rastrum/.
 
 ## What's there now
 
@@ -50,10 +50,10 @@ The **Score** tab is the notation editor. The **☰** menu at the left of the to
 - **Hairpins** (crescendo and diminuendo) move smoothly to the next dynamic, or two steps on if there isn't one, and the volume changes even within a note that's held. *sfz* and *fp* swell and drop as a player would, not just the first note.
 - **Long notes don't run out.** A note held longer than its recording carries on by crossfading back into it. Each recording is measured when it loads, and the loop stays inside its first long stretch free of bow changes or breaths, before the player lets go, with its two ends at matching levels. The loop's start is nudged so its waveform lines up with the end's, and the crossfade (up to 1.2 s) is shaped to how alike the two ends are, so it neither swells nor dips.
 - **Changes of key, time signature and tempo** at any bar (**Ctrl+K**, or *Key, time and tempo* in the menu). A new key gets a double barline and naturals cancelling the old one; a new time signature re-bars the music up to the next one; tempo changes are marked over the score and played. In the scrolling layout, the pinned key signature follows the key at the left edge.
-- **Instrument ranges.** You can only write notes an instrument can play (and that Segno has samples for): a note out of range is refused, and the status bar gives the range, at sounding and written pitch. Notes already out of range (say, from an older file) are shown in red.
+- **Instrument ranges.** You can only write notes an instrument can play (and that Rastrum has samples for): a note out of range is refused, and the status bar gives the range, at sounding and written pitch. Notes already out of range (say, from an older file) are shown in red.
 - **Playback** from the selected bar, with a cursor that follows the music. Only the samples the passage needs are loaded.
-- **Percussion** on a five-line staff, with a sound picker (snare, bass drum, cymbals, triangle, tam-tam and more). A cymbal swell builds for as long as its note and climaxes where the note ends, then rings on: Segno picks the short, medium or long recorded swell that fits the note, and starts it partway through its build, or a little late, so the climax lands on time.
-- **Saving:** every change is kept in the browser automatically. **Save** and **Open** read and write `.segno` files (plain JSON).
+- **Percussion** on a five-line staff, with a sound picker (snare, bass drum, cymbals, triangle, tam-tam and more). A cymbal swell builds for as long as its note and climaxes where the note ends, then rings on: Rastrum picks the short, medium or long recorded swell that fits the note, and starts it partway through its build, or a little late, so the climax lands on time.
+- **Saving:** every change is kept in the browser automatically. **Save** and **Open** read and write `.rstr` files (plain JSON).
 - **Two layouts.** *Scroll* (the default) puts the whole piece on one long line that scrolls sideways and fills the window, with instrument names, clefs and key signatures pinned at the left and a bar number on every bar; the mouse wheel moves along the music. *Page view* breaks it into systems down the page.
 - **Paper or dark.** Show the music in ink on cream paper, or in light ink straight on the dark background (**Dark background** in the menu). **Fullscreen** is in the menu too.
 - **Printing** always uses pages, in black on white, with pages breaking cleanly between systems.
@@ -134,7 +134,7 @@ Playback is built to sound like an orchestra, not General MIDI:
 
 ## Samples
 
-Segno uses two free sample libraries. VSCO 2 is the core; Sonatina adds instruments VSCO doesn't have and fills out the violin and viola sections.
+Rastrum uses two free sample libraries. VSCO 2 is the core; Sonatina adds instruments VSCO doesn't have and fills out the violin and viola sections.
 
 **[VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE)** by Versilian Studios: recorded by Sam Gossner and Simon Dalzell, with sample cutting by Elan Hickler (Soundemote). It's released under **CC0** (public domain). The upright piano was sampled by Simon Dalzell of Ivy Audio.
 
@@ -176,7 +176,7 @@ curl -s "https://api.github.com/repos/sgossner/VSCO-2-CE/git/trees/SFZ?recursive
 
 ## Design
 
-Segno follows Vellum's design language (`../Vellum/lib/ui/theme/`); Vellum itself is never modified.
+Rastrum follows Vellum's design language (`../Vellum/lib/ui/theme/`); Vellum itself is never modified.
 
 - **Colours:** background `#1A130E`, cards `#241B15` and `#2D221A`, hairlines `#46362A`, text `#EDE3D0`, `#B3A28C` and `#857562`, amber accent `#C8994F`.
 - **Type:** Zilla Slab for text, Josefin Slab for titles and headings.

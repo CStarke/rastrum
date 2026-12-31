@@ -1,4 +1,4 @@
-"""Build browser-ready sample sets for Segno.
+"""Build browser-ready sample sets for Rastrum.
 
 Sources:
   VSCO 2 Community Edition  (vendor/VSCO-2-CE + SFZ mappings in vendor/sfz)          CC0

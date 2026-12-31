@@ -19,18 +19,19 @@ import { enhanceSelect, refreshSelect } from '../ui/select';
 import { glyphIcon, fitAllGlyphs } from '../ui/glyph';
 import { installTooltips } from '../ui/tooltip';
 
-const STORAGE_KEY = 'segno.score.v1';
-const PREFS_KEY = 'segno.prefs.v1';
-const CLIP_KEY = 'segno.clipboard.v1';
+const STORAGE_KEY = 'rastrum.score.v1';
+const PREFS_KEY = 'rastrum.prefs.v1';
+const CLIP_KEY = 'rastrum.clipboard.v1';
 
-// Segno was first called Quire: bring over a score, settings and clipboard saved
-// under the old name, once, and remove the old copies. Old files still open.
-const OLD_NAME = 'quire';
+// Bring over a score, settings and clipboard saved under the app's earlier
+// names, once, and remove the old copies.
 for (const key of [STORAGE_KEY, PREFS_KEY, CLIP_KEY]) {
-  const old = key.replace(/^segno/, OLD_NAME);
-  const saved = localStorage.getItem(old);
-  if (saved !== null && localStorage.getItem(key) === null) localStorage.setItem(key, saved);
-  localStorage.removeItem(old);
+  for (const name of ['segno', 'quire']) {
+    const old = key.replace(/^rastrum/, name);
+    const saved = localStorage.getItem(old);
+    if (saved !== null && localStorage.getItem(key) === null) localStorage.setItem(key, saved);
+    localStorage.removeItem(old);
+  }
 }
 const DEFAULT_PREFS: Prefs = { concert: false, layout: 'scroll', paper: true };
 
@@ -982,12 +983,12 @@ type PickerWindow = Window & {
   showSaveFilePicker?: (o: object) => Promise<FileSystemFileHandleLike>;
   showOpenFilePicker?: (o: object) => Promise<FileSystemFileHandleLike[]>;
 };
-const FILE_TYPES = [{ description: 'Segno score', accept: { 'application/json': ['.segno', `.${OLD_NAME}`] } }];
+const FILE_TYPES = [{ description: 'Rastrum score', accept: { 'application/json': ['.rstr'] } }];
 
 async function save(as = false) {
   const blob = new Blob([JSON.stringify(score, null, 1)], { type: 'application/json' });
   const w = window as PickerWindow;
-  const name = `${(score.title || 'Untitled').replace(/[\\/:*?"<>|]+/g, '').trim() || 'Untitled'}.segno`;
+  const name = `${(score.title || 'Untitled').replace(/[\\/:*?"<>|]+/g, '').trim() || 'Untitled'}.rstr`;
   if (w.showSaveFilePicker) {
     try {
       if (!fileHandle || as) fileHandle = await w.showSaveFilePicker({ suggestedName: name, types: FILE_TYPES });
@@ -1032,11 +1033,11 @@ async function openText(text: string, handle: FileSystemFileHandleLike | null) {
   try {
     s = JSON.parse(text);
   } catch {
-    setHint("That file isn't a Segno score.");
+    setHint("That file isn't a Rastrum score.");
     return;
   }
   if (!validScore(s)) {
-    setHint("That file isn't a Segno score (or it's from a newer version).");
+    setHint("That file isn't a Rastrum score (or it's from a newer version).");
     return;
   }
   history.push(score);
@@ -1088,7 +1089,7 @@ function renderHeader() {
   title.dataset.placeholder = 'Title';
   $('score-tempo-mark').innerHTML = `<span class="smufl">\uECA5</span> = ${score.tempo}`;
   if (document.activeElement !== $('tempo')) $<HTMLInputElement>('tempo').value = String(score.tempo);
-  document.title = `${score.title || 'Untitled'} · Segno`;
+  document.title = `${score.title || 'Untitled'} · Rastrum`;
 }
 
 function renderToolbar() {
@@ -1873,7 +1874,7 @@ void document.fonts.load('30pt Bravura').then(() => {
 });
 
 /** For tests: the live score and a few handles. */
-(window as unknown as { segno: object }).segno = {
+(window as unknown as { rastrum: object }).rastrum = {
   get score() { return score; },
   render,
   ticksOf,
