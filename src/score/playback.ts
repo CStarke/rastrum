@@ -47,6 +47,9 @@ const LEGATO_RELEASE = 0.3;
  */
 const SWELL = 50;
 const SWELLS: [key: number, peak: number][] = [[47, 1.25], [48, 3.5], [50, 7]];
+/** A rolled chord: seconds between its notes, at most, and the share of the chord's length the roll can take. */
+const ROLL_STEP = 0.055;
+const ROLL_SHARE = 0.4;
 
 /** A staff's loudness over time, from its dynamics and hairpins. */
 class Envelope {
@@ -139,6 +142,32 @@ export function buildTimeline(score: Score, available: Record<string, string[]>,
   score.parts.forEach((part, pi) => {
     const def = instrumentById(part.instrument);
     const sustaining = SUSTAINING.has(def.family) && !def.kit;
+    // The sustain pedal, down from the start of one event to the end of another, on any of the part's staves.
+    const pedals: [down: number, up: number][] = [];
+    if (def.pedal) {
+      for (const measures of part.staves) {
+        let down: number | null = null;
+        measures.forEach((evs, m) => {
+          let t = starts[m];
+          for (const e of evs) {
+            if (e.pedal) down = t;
+            t += eventTicks(e);
+            if (e.pedalEnd && down !== null) {
+              pedals.push([down, t]);
+              down = null;
+            }
+          }
+        });
+      }
+    }
+    // Marked on both staves, overlapping pedals are one pedal (one that starts as another ends is a change).
+    pedals.sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < pedals.length; i++) {
+      if (pedals[i][0] < pedals[i - 1][1]) {
+        pedals[i - 1][1] = Math.max(pedals[i - 1][1], pedals[i][1]);
+        pedals.splice(i--, 1);
+      }
+    }
     for (const measures of part.staves) {
       // Every event on the staff, in order.
       const walk: Placed[] = [];
@@ -200,7 +229,11 @@ export function buildTimeline(score: Score, available: Record<string, string[]>,
       let technique: 'sustain' | 'pizzicato' | 'tremolo' = 'sustain';
       let muted = false;
       let motor = false;
-      type Open = ScheduledNote & { startTick: number; endTick: number; lastLen: number; gate: number; connect: boolean; sustained: boolean };
+      type Open = ScheduledNote & {
+        startTick: number; endTick: number; lastLen: number; gate: number; connect: boolean; sustained: boolean;
+        /** In a rolled chord: its place from the bottom, and how many notes roll. */
+        roll?: [index: number, count: number];
+      };
       let sounding = new Map<number, Open>(); // tied notes still sounding
       const all: Open[] = [];
       for (const { e, at, len } of walk) {
@@ -266,7 +299,34 @@ export function buildTimeline(score: Score, available: Record<string, string[]>,
         if (connect && sustaining && canJoin) {
           for (const [key, n] of here) if (!still.has(key)) still.set(key, n);
         }
+        // A rolled chord: its new notes, from the lowest up, each a little after the one below.
+        if (e.arpeggio && !def.kit) {
+          const fresh = [...here.values()].filter((n) => n.startTick === at).sort((a, b) => a.key - b.key);
+          if (fresh.length > 1) fresh.forEach((n, i) => (n.roll = [i, fresh.length]));
+        }
         sounding = still;
+      }
+
+      // Under the pedal, a note let go while it's down rings on until it comes up
+      // (unless the same key is struck again first, which stops the string).
+      if (pedals.length) {
+        const held = new Set<Open>();
+        for (const n of all) {
+          const up = pedals.find(([d, u]) => n.endTick > d && n.endTick < u)?.[1];
+          if (up === undefined) continue;
+          n.endTick = up;
+          n.gate = 1;
+          held.add(n);
+        }
+        const byKey = new Map<number, Open[]>();
+        for (const n of all) byKey.set(n.key, [...(byKey.get(n.key) ?? []), n]);
+        for (const list of byKey.values()) {
+          list.sort((a, b) => a.startTick - b.startTick);
+          for (let i = 1; i < list.length; i++) {
+            const prev = list[i - 1];
+            if (held.has(prev) && prev.endTick > list[i].startTick) prev.endTick = Math.max(list[i].startTick, prev.startTick + 1);
+          }
+        }
       }
 
       // 4. Timing, and loudness changes while each note sounds.
@@ -283,6 +343,12 @@ export function buildTimeline(score: Score, available: Record<string, string[]>,
         const last = secAt(n.endTick) - secAt(n.endTick - n.lastLen);
         n.time = start - t0 + (Math.random() - 0.5) * 0.008;
         n.duration = whole - last * (1 - n.gate);
+        if (n.roll) {
+          // Later notes of the roll come in after the first, and all end together.
+          const delay = n.roll[0] * Math.min(ROLL_STEP, (whole * ROLL_SHARE) / (n.roll[1] - 1));
+          n.time += delay;
+          n.duration = Math.max(0.05, n.duration - delay);
+        }
         if (n.connect) {
           n.duration = whole + LEGATO_OVERLAP;
           n.release = LEGATO_RELEASE;
@@ -299,7 +365,7 @@ export function buildTimeline(score: Score, available: Record<string, string[]>,
           if (pts.length || Math.abs(endLevel - 1) > 0.01) pts.push([whole, endLevel]);
           if (pts.some(([, g]) => Math.abs(g - 1) > 0.01)) n.expression = pts.sort((a, b) => a[0] - b[0]);
         }
-        const { startTick: _s, endTick: _e, lastLen: _l, gate: _g, connect: _c, sustained: _u, ...note } = n;
+        const { startTick: _s, endTick: _e, lastLen: _l, gate: _g, connect: _c, sustained: _u, roll: _r, ...note } = n;
         notes.push(note);
       }
     }

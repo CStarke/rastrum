@@ -52,6 +52,8 @@ The **Score** tab is the notation editor. The **☰** menu at the left of the to
 - **Changes of key, time signature and tempo** at any bar (**Ctrl+K**, or *Key, time and tempo* in the menu). A new key gets a double barline and naturals cancelling the old one; a new time signature re-bars the music up to the next one; tempo changes are marked over the score and played. In the scrolling layout, the pinned key signature follows the key at the left edge.
 - **Instrument ranges.** You can only write notes an instrument can play (and that Rastrum has samples for): a note out of range is refused, and the status bar gives the range, at sounding and written pitch. Notes already out of range (say, from an older file) are shown in red.
 - **Playback** from the selected bar, with a cursor that follows the music. Only the samples the passage needs are loaded.
+- **Rolled chords** (arpeggios), with the wavy line before the chord: its notes come in one after another from the lowest, about 50 ms apart (quicker on short chords), and end together.
+- **Sustain pedal** for the piano, celesta and vibraphone, drawn as "Ped." and a line under the staff. Notes let go while it's down ring on, dying away as the instrument does, until it comes up; a key struck again stops its own string first. Piano, celesta, harpsichord and vibraphone notes held past their recording fade out naturally rather than loop.
 - **Percussion** on a five-line staff, with a sound picker (snare, bass drum, cymbals, triangle, tam-tam and more). A cymbal swell builds for as long as its note and climaxes where the note ends, then rings on: Rastrum picks the short, medium or long recorded swell that fits the note, and starts it partway through its build, or a little late, so the climax lands on time.
 - **Saving:** every change is kept in the browser automatically. **Save** and **Open** read and write `.rstr` files (plain JSON).
 - **Two layouts.** *Scroll* (the default) puts the whole piece on one long line that scrolls sideways and fills the window, with instrument names, clefs and key signatures pinned at the left and a bar number on every bar; the mouse wheel moves along the music. *Page view* breaks it into systems down the page.
@@ -64,14 +66,16 @@ Note input works like MuseScore:
 | --- | --- |
 | `N` | Start or stop note input (starts at the selection) |
 | `A`–`G` | Write that note (in the key, in the octave nearest the last note that the instrument can play); with a note selected outside input mode, changes its pitch |
-| `Shift`+`A`–`G` | Add the note above to the chord |
-| `Alt`+`A`–`G`, `Alt`+`Shift`+`A`–`G` | Write that note below, or above, the note before (when the nearest one isn't the one you want) |
+| `Shift`+`A`–`G` | Add the note above to the chord. The new note stays selected on its own, so `↑` `↓` (and `Ctrl`+`↑` `↓` for an octave) move just it. Clicking one note of a chord selects it on its own too, for moving, an accidental or `Delete` |
+| `Alt`+`A`–`G`, `Alt`+`Ctrl`+`A`–`G` | Write that note below, or above, the note before (when the nearest one isn't the one you want) |
+| `Alt`+`Shift`+`A`–`G`, `Alt`+`Ctrl`+`Shift`+`A`–`G` | Add that note to the chord below, or above, the chord note selected on its own (or else the chord's lowest or highest note). The new note is selected on its own, like with `Shift`+`A`–`G` |
 | `2` `3` `4` `5` `6` `7` | 32nd, 16th, eighth, quarter, half, whole (outside input mode, changes the selected note) |
 | `.` | Dot |
 | `0` | Rest |
 | `T` | Tie (in input mode, adds a tied copy of the last note) |
 | `S` | Slur: on a selected note, adds one to the next note (on the note after a slur, extends it; on a slurred note, removes it). While writing, the notes you write next are slurred until you press `S` again |
 | `<` `>` | Crescendo, diminuendo: the same way as slurs |
+| `P` | Sustain pedal (piano, celesta, vibraphone): on a selected note, pedals it (on the note after a pedal, extends it; on a pedalled note, removes it); on a selection, one pedal across it. While writing, the notes you write next are pedalled until you press `P` again; press it twice to change pedal, drawn as a notch |
 | `Alt`+`3` | Triplet: while writing, of the chosen value at the cursor (write its three notes, and the value you had comes back); on a selected note, turns it into a triplet. `Delete` on a triplet that's all rests removes it |
 | `↑` `↓` | Up or down a semitone (`Ctrl` for an octave; on percussion, changes the sound) |
 | `←` `→` | Previous or next note |
@@ -83,7 +87,8 @@ Note input works like MuseScore:
 | `Q` `W` | Halve or double the note values in the selection (in input mode, the value you write with) |
 | `Alt`+`↑` `↓` | Staff above or below |
 | `Shift`+`S` `N` `V` `O` | Staccato, tenuto, accent, marcato |
-| `Delete` | Turn the selected note, or everything selected, into rests |
+| `R` | Rolled chord (arpeggio): the selected chord, or every chord selected, is drawn with a wavy line and played quickly from the bottom up. Again to stop rolling it |
+| `Delete` | Turn the selected note, or everything selected, into rests (one note of a chord, selected on its own, is taken out of the chord) |
 | `Space` | Play from the selected bar, or stop |
 | `Ctrl`+`Z`, `Ctrl`+`Y` | Undo, redo |
 | `Ctrl`+`S`, `Ctrl`+`O`, `Ctrl`+`P` | Save, open, print |

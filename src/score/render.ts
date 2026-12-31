@@ -1,6 +1,6 @@
 import {
   Accidental, Articulation as VFArticulation, BarlineType, Beam, Dot, Formatter, Renderer,
-  Stave, StaveConnector, StaveNote, StaveTie, Stem, Tremolo, Tuplet, Voice, VoiceMode,
+  Stave, StaveConnector, StaveNote, StaveTie, Stem, Stroke, Tremolo, Tuplet, Voice, VoiceMode,
 } from 'vexflow/bravura';
 import {
   changeAt, diatonic, eventTicks, keyAt, keyAlter, midiOf, tempoAt, timeSigAt,
@@ -95,6 +95,7 @@ interface BuiltStaff {
   maxLine: number;
   marksAbove: boolean;
   marksBelow: boolean;
+  pedalBelow: boolean;
 }
 
 interface BuiltMeasure {
@@ -109,8 +110,9 @@ interface StaffState {
   tiedIn: number[];
   slur: boolean;
   hairpin: Hairpin | null;
+  pedal: boolean;
 }
-const freshState = (): StaffState => ({ tremolo: false, tiedIn: [], slur: false, hairpin: null });
+const freshState = (): StaffState => ({ tremolo: false, tiedIn: [], slur: false, hairpin: null, pedal: false });
 const copyState = (c: StaffState): StaffState => ({ ...c, tiedIn: [...c.tiedIn] });
 
 const headKey = (n: NoteHead, kit: boolean) => (kit ? n.sound ?? 0 : diatonic(n.pitch) * 100 + n.pitch.alter);
@@ -124,6 +126,8 @@ function stepState(st: StaffState, e: Event, kit: boolean) {
   if (e.slurStart) st.slur = true;
   if (e.hairpinEnd) st.hairpin = null;
   if (e.hairpin) st.hairpin = e.hairpin;
+  if (e.pedal) st.pedal = true;
+  if (e.pedalEnd) st.pedal = false;
 }
 
 /** Accidental state through a measure: what each staff position currently sounds as. */
@@ -155,6 +159,7 @@ function buildStaff(score: Score, part: number, staff: number, m: number, concer
   let maxLine = 5;
   let marksAbove = false;
   let marksBelow = false;
+  let pedalBelow = false;
   let t = 0;
   for (const e of events) {
     ticks.push(t);
@@ -190,12 +195,14 @@ function buildStaff(score: Score, part: number, staff: number, m: number, concer
         minLine = Math.min(minLine, kp.line - (stemUp ? 0 : 3.5));
         maxLine = Math.max(maxLine, kp.line + (stemUp ? 3.5 : 0));
       }
+      if (e.arpeggio && e.notes.length > 1) note.addStroke(0, new Stroke(Stroke.Type.ARPEGGIO_DIRECTIONLESS));
       for (const a of e.articulations ?? []) {
         note.addModifier(new VFArticulation(VF_ART[a]).setPosition(stemUp ? 4 : 3), 0);
       }
     }
     if (e.dots && !e.fullBar) Dot.buildAndAttach([note], { all: true });
     if (st.hairpin || e.hairpin) marksBelow = true;
+    if (st.pedal || e.pedal) pedalBelow = true;
     stepState(st, e, kit);
     if (e.technique) marksAbove = true;
     if (e.dynamic) marksBelow = true;
@@ -240,7 +247,7 @@ function buildStaff(score: Score, part: number, staff: number, m: number, concer
     const beam = g[0].getBeam();
     tuplets[i].setBracketed(!(beam && g.every((n) => n.getBeam() === beam)));
   });
-  return { part, staff, clef, display, voice, notes, events, ticks, beams, tuplets, minLine, maxLine, marksAbove, marksBelow };
+  return { part, staff, clef, display, voice, notes, events, ticks, beams, tuplets, minLine, maxLine, marksAbove, marksBelow, pedalBelow };
 }
 
 const KEYS = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
@@ -577,7 +584,7 @@ export class ScoreView {
           w: b.minWidth,
           change: changeWidth(bars[m], rows),
           above: b.staffs.map((st, i) => Math.max(0, st.maxLine - 5) * 10 + (st.marksAbove ? 22 : 0) + (i === 0 && bars[m].tempo ? 24 : 0)),
-          below: b.staffs.map((st) => Math.max(0, 1 - st.minLine) * 10 + (st.marksBelow ? 30 : 0)),
+          below: b.staffs.map((st) => Math.max(0, 1 - st.minLine) * 10 + (st.marksBelow ? 30 : 0) + (st.pedalBelow ? PEDAL_ROOM : 0)),
         };
         this.metrics.set(k, mt);
       }
@@ -667,7 +674,8 @@ export class ScoreView {
     }
     const crossing = staves.map((_, i) => {
       const line: (Ext & { seg: number })[] = out.flatMap((s, si) => s.lines[i].map((p) => ({ ...p, x: p.x + offsets[si], seg: si })));
-      return { line, spans: spanList(line).filter(([a, b]) => line[a].seg !== line[b].seg) };
+      // Pedals are all drawn here, so a change of pedal at the start of a segment still shows as a notch.
+      return { line, spans: spanList(line).filter(([a, b, kind]) => kind === 'pedal' || line[a].seg !== line[b].seg) };
     });
     if (!out.length || !crossing.some((c) => c.spans.length)) return;
     const div = document.createElement('div');
@@ -679,6 +687,7 @@ export class ScoreView {
     crossing.forEach(({ line, spans }, i) => {
       for (const [a, b, kind] of spans) {
         if (kind === 'slur') drawSlur(ctx, line, a, b, 0, total);
+        else if (kind === 'pedal') drawPedal(ctx, line, a, b, out[0].bottoms[i], 0, total);
         else drawHairpin(ctx, line, a, b, kind, out[0].bottoms[i], 0, total);
       }
     });
@@ -803,7 +812,7 @@ export class ScoreView {
       }))),
       staves.map((_, i) => Math.max(...cols.map((c) => {
         const b = c.staffs[i];
-        return Math.max(0, 1 - b.minLine) * 10 + (b.marksBelow ? 30 : 0);
+        return Math.max(0, 1 - b.minLine) * 10 + (b.marksBelow ? 30 : 0) + (b.pedalBelow ? PEDAL_ROOM : 0);
       }))),
     );
 
@@ -924,7 +933,7 @@ export class ScoreView {
     // In the scrolling layout the line goes on unbroken, so ones crossing into another segment are drawn
     // whole over the top (see drawJoins); on the page, they break at the end of the line, as engraved.
     staves.forEach((_, i) => {
-      drawSpans(ctx, lines[i], bottoms[i], o.scroll ? null : incoming[i], musicLeft, musicRight);
+      drawSpans(ctx, lines[i], bottoms[i], o.scroll ? null : incoming[i], musicLeft, musicRight, !o.scroll);
     });
     ctx.restore();
     info.lines = lines;
@@ -997,7 +1006,7 @@ export class ScoreView {
   }
 
   /** Mark the selected note (or every note in a range: from, to end exclusive), and show the input cursor. */
-  highlight(selection: Loc | null, cursor: Loc | null, range: HighlightRange | null = null) {
+  highlight(selection: Loc | null, cursor: Loc | null, range: HighlightRange | null = null, head: number | null = null) {
     this.host.querySelectorAll('.sel').forEach((el) => el.classList.remove('sel'));
     this.host.querySelectorAll('.input-cursor, .range-box').forEach((el) => el.remove());
     const mark = (sys: SystemInfo, el?: SVGElement) => {
@@ -1046,7 +1055,11 @@ export class ScoreView {
     };
     if (selection) {
       const f = find(selection);
-      if (f) mark(f.sys, f.hit.events.find((e) => e.tick === selection.tick)?.el);
+      const el = f?.hit.events.find((e) => e.tick === selection.tick)?.el;
+      // One note of a chord on its own (head: from the bottom up): just its notehead.
+      const heads = el && head !== null ? el.querySelectorAll<SVGElement>('.vf-notehead') : null;
+      if (heads?.[head!]) heads[head!].classList.add('sel');
+      else if (f) mark(f.sys, el);
     }
     if (cursor) {
       const f = find(cursor);
@@ -1158,13 +1171,14 @@ export function hitTest(sys: SystemInfo, x: number, y: number) {
   return { hit: best, event: ev };
 }
 
-type Span = [number, number, 'slur' | Hairpin];
+type Span = [number, number, 'slur' | 'pedal' | Hairpin];
 
 /** Complete slurs and hairpins in a line of notes: [start, end, kind]. */
 function spanList(line: Ext[]): Span[] {
   const out: Span[] = [];
   let slur = -1;
   let pin = -1;
+  let ped = -1;
   line.forEach(({ e }, k) => {
     if (e.slurEnd && slur >= 0) {
       out.push([slur, k, 'slur']);
@@ -1176,6 +1190,11 @@ function spanList(line: Ext[]): Span[] {
       pin = -1;
     }
     if (e.hairpin) pin = k;
+    if (e.pedal) ped = k;
+    if (e.pedalEnd && ped >= 0) {
+      out.push([ped, k, 'pedal']);
+      ped = -1;
+    }
   });
   return out;
 }
@@ -1185,10 +1204,11 @@ function spanList(line: Ext[]): Span[] {
  * ones that run in from the last line or on to the next are drawn broken at
  * the edges; without it (scrolling layout), only those that start and end here.
  */
-function drawSpans(ctx: Ctx, line: Ext[], bottomLine: number, incoming: StaffState | null, left: number, right: number) {
+function drawSpans(ctx: Ctx, line: Ext[], bottomLine: number, incoming: StaffState | null, left: number, right: number, pedals = true) {
   let slurFrom: number | null = incoming?.slur ? -1 : null;
   let pinFrom: number | null = incoming?.hairpin ? -1 : null;
   let pinKind: Hairpin | null = incoming?.hairpin ?? null;
+  let pedFrom: number | null = incoming?.pedal ? -1 : null;
   line.forEach(({ e }, k) => {
     if (e.slurEnd && slurFrom !== null) {
       drawSlur(ctx, line, slurFrom, k, left, right);
@@ -1203,8 +1223,14 @@ function drawSpans(ctx: Ctx, line: Ext[], bottomLine: number, incoming: StaffSta
       pinFrom = k;
       pinKind = e.hairpin;
     }
+    if (e.pedal) pedFrom = k;
+    if (e.pedalEnd && pedFrom !== null) {
+      if (pedals) drawPedal(ctx, line, pedFrom, k, bottomLine, left, right);
+      pedFrom = null;
+    }
   });
   if (!incoming) return;
+  if (pedFrom !== null && pedals) drawPedal(ctx, line, pedFrom, line.length, bottomLine, left, right);
   if (slurFrom !== null) drawSlur(ctx, line, slurFrom, line.length, left, right);
   if (pinFrom !== null && pinKind) drawHairpin(ctx, line, pinFrom, line.length, pinKind, bottomLine, left, right);
 }
@@ -1274,5 +1300,53 @@ function drawHairpin(ctx: Ctx, line: Ext[], a: number, b: number, kind: Hairpin,
   ctx.lineTo(x2, low - h * o2);
   ctx.moveTo(x1, low + h * o1);
   ctx.lineTo(x2, low + h * o2);
+  ctx.stroke();
+}
+
+/** Room under a staff for a pedal line, below any dynamics and hairpins. */
+const PEDAL_ROOM = 30;
+
+/**
+ * A sustain pedal under the staff, from note a (down) to the end of note b
+ * (up), with the same edge conventions as slurs: "Ped." and a line that hooks
+ * up where the pedal lifts. Where it lifts and goes straight down again, the
+ * line peaks in a notch instead.
+ */
+function drawPedal(ctx: Ctx, line: Ext[], a: number, b: number, bottomLine: number, left: number, right: number) {
+  const notes = line.filter((p) => !p.e.rest);
+  const marks = line.some((p) => p.e.dynamic || p.e.hairpin || p.e.hairpinEnd);
+  // One height for the whole line, under the lowest note and any dynamics.
+  const y = Math.max(bottomLine + 24, ...notes.map((p) => p.bottom + 14)) + (marks ? 28 : 0);
+  const notch = 8;
+  ctx.setLineWidth(1.2);
+  ctx.beginPath();
+  let from: number;
+  if (a < 0) {
+    from = left - 4;
+    ctx.moveTo(from, y);
+  } else if (a > 0 && line[a - 1].e.pedalEnd) {
+    // Changing pedal: carry on down from the notch's peak.
+    from = line[a].x - 3;
+    ctx.moveTo(from, y - notch);
+    ctx.lineTo(from + 5, y);
+  } else {
+    const x = line[a].x - 3;
+    ctx.setFont('Bravura', '22px');
+    ctx.fillText('\uE650', x, y);
+    from = x + ctx.measureText('\uE650').width + 3;
+    ctx.moveTo(from, y);
+  }
+  if (b >= line.length) ctx.lineTo(right, y);
+  else {
+    const next = line[b + 1];
+    const to = Math.max(from + 4, next ? next.x - 3 : right);
+    if (next?.e.pedal) {
+      ctx.lineTo(to - 5, y);
+      ctx.lineTo(to, y - notch);
+    } else {
+      ctx.lineTo(to, y);
+      ctx.lineTo(to, y - 10);
+    }
+  }
   ctx.stroke();
 }

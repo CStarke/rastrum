@@ -320,6 +320,8 @@ const ONE_SHOT_ARTICULATIONS = new Set(['staccato', 'pizzicato']);
 const ONE_SHOT_INSTRUMENTS = new Set([
   'timpani', 'percussion', 'glockenspiel', 'crotales', 'xylophone', 'marimba', 'tubular-bells', 'harp',
 ]);
+/** Struck or plucked, and let go when the note ends: held longer (as under the pedal), they die away, never loop. */
+const DECAYING_INSTRUMENTS = new Set(['grand-piano', 'piano', 'celesta', 'harpsichord', 'vibraphone']);
 
 const dbToGain = (db: number) => Math.pow(10, db / 20);
 /** Equal-power crossfade curves, so a crossfade doesn't dip in the middle. */
@@ -521,7 +523,12 @@ export class AudioEngine {
     }
 
     const picks: Pick[] = [];
+    // A group plays only at velocities it covers (a library can split its dynamics into
+    // groups, one each): only if none covers the velocity does each play its nearest layer.
+    const inRange = (r: Region) => velocity >= r.lovel && velocity <= r.hivel;
+    const anyCovers = cands.some(inRange);
     for (const members of groups.values()) {
+      if (anyCovers && !members.some(inRange)) continue;
       const layers = new Map<string, Region>();
       for (const r of members) {
         const id = `${r.lovel}-${r.hivel}`;
@@ -693,7 +700,7 @@ export class AudioEngine {
           end = t0 + (buf.duration - offset) / rate;
           const oneShot = forcedOneShot || !!r.oneShot;
           const need = req.duration !== undefined ? t0 + req.duration + clamp(req.release ?? r.release, 0.05, 4) : 0;
-          if (!oneShot && need > end - 0.3) {
+          if (!oneShot && !DECAYING_INSTRUMENTS.has(req.instrument) && need > end - 0.3) {
             // Longer than the recording: keep crossfading back into the steady middle of the sample
             // (past the attack, before the recorded release).
             const span = buf.duration - offset;

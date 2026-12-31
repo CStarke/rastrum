@@ -192,6 +192,8 @@ export function setTimeSignature(score: Score, m: number, ts: [number, number]):
               slurEnd: first ? e.slurEnd : undefined,
               hairpin: first ? e.hairpin : undefined,
               hairpinEnd: first ? e.hairpinEnd : undefined,
+              pedal: first ? e.pedal : undefined,
+              pedalEnd: last ? e.pedalEnd : undefined,
             });
           });
           start += take;
@@ -310,7 +312,7 @@ export function normalize(evs: Event[], measureLen: number, beat = 480, from = 0
   };
   for (const e of evs) {
     const len = eventTicks(e);
-    if (e.rest && !e.tuplet && !e.dynamic && !e.technique) {
+    if (e.rest && !e.tuplet && !e.dynamic && !e.technique && !e.pedal && !e.pedalEnd) {
       if (restStart < 0) restStart = t;
       restLen += len;
     } else {
@@ -531,6 +533,7 @@ export function eraseAt(s: Score, l: Loc) {
   here.event.rest = true;
   here.event.notes = [];
   here.event.articulations = undefined;
+  here.event.arpeggio = undefined;
   const staff = s.parts[l.part].staves[l.staff];
   here.event.slurStart = here.event.slurEnd = undefined;
   staff[l.measure] = normalize(staff[l.measure], measureTicks(s, l.measure), beatTicks(s, l.measure));
@@ -715,8 +718,75 @@ export function cleanSpans(s: Score) {
         }
         if (open) clearStart(open, k);
       }
+      // Pedals: a start runs to the next end (which can be on the same event); one with no end is dropped.
+      let down: Event | null = null;
+      for (const { e } of walk) {
+        if (e.pedal) {
+          if (down) delete down.pedal;
+          down = e;
+        }
+        if (e.pedalEnd) {
+          if (down) down = null;
+          else delete e.pedalEnd;
+        }
+      }
+      if (down) delete down.pedal;
     }),
   );
+}
+
+/** The pedals on a staff, as [down, up] indexes into its walk. Assumes they're tidy (see cleanSpans). */
+function pedalSpans(walk: Placed[]): [number, number][] {
+  const out: [number, number][] = [];
+  let down = -1;
+  walk.forEach(({ e }, i) => {
+    if (e.pedal) down = i;
+    if (e.pedalEnd && down >= 0) {
+      out.push([down, i]);
+      down = -1;
+    }
+  });
+  return out;
+}
+
+/**
+ * The pedal key (P) on the selected note or rest: under a pedal, take it
+ * away; straight after one, carry it on to here; otherwise pedal just this one.
+ */
+export function togglePedal(s: Score, l: Loc): string {
+  const walk = staffWalk(s, l.part, l.staff);
+  const i = walk.findIndex((w) => w.loc.measure === l.measure && w.loc.tick === l.tick);
+  if (i < 0) return '';
+  const list = pedalSpans(walk);
+  const inside = list.find(([a, b]) => a <= i && i <= b);
+  if (inside) {
+    delete walk[inside[0]].e.pedal;
+    delete walk[inside[1]].e.pedalEnd;
+    return 'Pedal removed';
+  }
+  if (list.some(([, b]) => b === i - 1)) {
+    delete walk[i - 1].e.pedalEnd;
+    walk[i].e.pedalEnd = true;
+    return 'Pedal extended';
+  }
+  walk[i].e.pedal = true;
+  walk[i].e.pedalEnd = true;
+  return 'Pedal added';
+}
+
+/**
+ * While writing with the pedal down, a newly written note or rest goes under
+ * it: a fresh pedal starts on it, or the one on the event before carries on to it.
+ */
+export function pedalOnto(s: Score, l: Loc, fresh: boolean) {
+  const walk = staffWalk(s, l.part, l.staff);
+  const i = walk.findIndex((w) => w.loc.measure === l.measure && w.loc.tick === l.tick);
+  if (i < 0) return;
+  const here = walk[i].e;
+  const prev = walk[i - 1]?.e;
+  if (!fresh && prev?.pedalEnd) delete prev.pedalEnd;
+  else here.pedal = true;
+  here.pedalEnd = true;
 }
 
 /**
@@ -961,10 +1031,13 @@ export function scaleClip(c: Clip, factor: 0.5 | 2): Clip | string {
     delete second.dynamic;
     delete second.technique;
     delete second.articulations;
+    delete second.arpeggio;
     delete second.slurStart;
     delete second.hairpin;
     delete first.slurEnd;
     delete first.hairpinEnd;
+    delete second.pedal;
+    delete first.pedalEnd;
     return [first, second];
   };
   const staves: Clip['staves'] = [];
@@ -1023,7 +1096,7 @@ export function paste(s: Score, c: Clip, at: Loc): PasteResult {
         const extra: Partial<Event> = {};
         for (const key of ['dynamic', 'technique'] as const) if (e[key]) (extra as Record<string, unknown>)[key] = e[key];
         if (notes) {
-          for (const key of ['articulations', 'slurStart', 'slurEnd', 'hairpin', 'hairpinEnd'] as const)
+          for (const key of ['articulations', 'arpeggio', 'slurStart', 'slurEnd', 'hairpin', 'hairpinEnd', 'pedal', 'pedalEnd'] as const)
             if (e[key]) (extra as Record<string, unknown>)[key] = structuredClone(e[key]);
         }
         if (!notes && !extra.dynamic && !extra.technique) continue; // a rest: already there

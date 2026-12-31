@@ -13,6 +13,8 @@ export interface InstrumentDef {
   transpose?: Interval;
   /** Staves joined by a brace (keyboards) rather than drawn as separate instruments. */
   brace?: boolean;
+  /** Played with a sustain (or damper) pedal, which can be written in its part. */
+  pedal?: boolean;
   /** Percussion kit: what each staff position plays. */
   kit?: boolean;
 }
@@ -44,13 +46,13 @@ export const INSTRUMENTS: InstrumentDef[] = [
   { id: 'glockenspiel', name: 'Glockenspiel', short: 'Glock.', family: 'percussion', clefs: ['treble'], transpose: DOWN15 },
   { id: 'crotales', name: 'Crotales', short: 'Crot.', family: 'percussion', clefs: ['treble'], transpose: DOWN15 },
   { id: 'xylophone', name: 'Xylophone', short: 'Xyl.', family: 'percussion', clefs: ['treble'], transpose: DOWN8 },
-  { id: 'vibraphone', name: 'Vibraphone', short: 'Vib.', family: 'percussion', clefs: ['treble'] },
+  { id: 'vibraphone', name: 'Vibraphone', short: 'Vib.', family: 'percussion', clefs: ['treble'], pedal: true },
   { id: 'marimba', name: 'Marimba', short: 'Mar.', family: 'percussion', clefs: ['treble', 'bass'], brace: true },
   { id: 'tubular-bells', name: 'Tubular Bells', short: 'T. Bells', family: 'percussion', clefs: ['treble'] },
   { id: 'harp', name: 'Harp', short: 'Hp.', family: 'keyboards', clefs: ['treble', 'bass'], brace: true },
-  { id: 'celesta', name: 'Celesta', short: 'Cel.', family: 'keyboards', clefs: ['treble', 'bass'], brace: true, transpose: DOWN8 },
-  { id: 'grand-piano', name: 'Piano', short: 'Pno.', family: 'keyboards', clefs: ['treble', 'bass'], brace: true },
-  { id: 'piano', name: 'Upright Piano', short: 'Pno.', family: 'keyboards', clefs: ['treble', 'bass'], brace: true },
+  { id: 'celesta', name: 'Celesta', short: 'Cel.', family: 'keyboards', clefs: ['treble', 'bass'], brace: true, transpose: DOWN8, pedal: true },
+  { id: 'grand-piano', name: 'Piano', short: 'Pno.', family: 'keyboards', clefs: ['treble', 'bass'], brace: true, pedal: true },
+  { id: 'piano', name: 'Upright Piano', short: 'Pno.', family: 'keyboards', clefs: ['treble', 'bass'], brace: true, pedal: true },
   { id: 'harpsichord', name: 'Harpsichord', short: 'Hpd.', family: 'keyboards', clefs: ['treble', 'bass'], brace: true },
   { id: 'choir', name: 'Choir', short: 'Ch.', family: 'voices', clefs: ['treble', 'bass'] },
   { id: 'violin-solo', name: 'Solo Violin', short: 'Vln.', family: 'strings', clefs: ['treble'] },

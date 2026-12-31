@@ -8,7 +8,7 @@ import {
 import {
   addPart, appendMeasures, chromatic, cleanSpans, clefMiddle, createScore, deleteMeasure, displayFor, eraseAt, eventAt,
   fromDisplay, History, kitHead, letterPitch, nextLoc, octave, prevLoc, setDynamic, setKey, setTechnique, setTempo,
-  setTimeSignature, slurOnto, spanOnto, makeTriplet, tupletAt, staffEvents, toDisplay, toggleArticulation, toggleSpan, write, type Loc,
+  setTimeSignature, slurOnto, spanOnto, makeTriplet, tupletAt, staffEvents, toDisplay, toggleArticulation, toggleSpan, togglePedal, pedalOnto, write, type Loc,
   absTick, clearRange, copyRange, flatStaves, locAt, paste, rangeEvents, scaleClip, type Clip, type Range,
 } from './edit';
 import { INSTRUMENTS, KIT_SOUNDS, TEMPLATES, instrumentById, kitSound } from './instruments';
@@ -55,10 +55,21 @@ let kitKey = 38;
 /** While writing notes: S makes each new note join a slur, < or > a hairpin. */
 let slurMode = false;
 let hairpinMode: Hairpin | null = null;
+/** While writing notes: P puts the pedal down for the notes still to come (fresh: none written under it yet). */
+let pedalMode = false;
+let pedalFresh = false;
 /** The note value (and dot) chosen before a triplet was started: it comes back once the triplet is written. */
 let afterTriplet: { dur: DurationValue; dots: number } | null = null;
 /** A selected range: from the note it started on to the one it's been stretched to (`selection` follows the head). */
 let range: { anchor: Loc; head: Loc } | null = null;
+/** One note of the selected chord, on its own (its index in the event's notes): set by clicking it, or by adding it with Shift+letter. */
+let headSel: { at: string; index: number } | null = null;
+const locKey = (l: Loc) => `${l.part}:${l.staff}:${l.measure}:${l.tick}`;
+/** The notes of the selected event that edits act on: the one chosen on its own, or all of them. */
+function chosenHeads(e: Event): number[] {
+  const one = selection && headSel && headSel.at === locKey(selection) && headSel.index < e.notes.length ? headSel.index : -1;
+  return one >= 0 ? [one] : e.notes.map((_, i) => i);
+}
 
 /** Once the input cursor has left the triplet, go back to the note value from before it. */
 function leaveTuplet() {
@@ -226,6 +237,50 @@ function writeAt(notes: NoteHead[] | null) {
 function joinSpans(l: Loc) {
   if (slurMode) slurOnto(score, l);
   if (hairpinMode) spanOnto(score, l, hairpinMode);
+  if (pedalMode) {
+    pedalOnto(score, l, pedalFresh);
+    pedalFresh = false;
+  }
+}
+
+const PEDAL_HINT = 'Only the piano, celesta and vibraphone have a sustain pedal.';
+const hasPedal = (part: number) => !!instrumentById(score.parts[part]?.instrument ?? '')?.pedal;
+
+/** P: the sustain pedal, on the selected note or range, or (while writing) for the notes still to come. */
+function pedalCmd() {
+  if (inputMode) {
+    if (cursor && !hasPedal(cursor.part)) return setHint(PEDAL_HINT);
+    pedalMode = !pedalMode;
+    pedalFresh = pedalMode;
+    render();
+    setHint(pedalMode ? 'Pedal down: the notes you write now are pedalled. Press P again to lift it (twice, to change pedal).' : 'Pedal lifted.');
+    return;
+  }
+  const r = rangeBounds();
+  if (r) {
+    const lines = rangeEvents(score, r).filter((l, i) => l.length && hasPedal(r.staves[i][0])).map((l) => l.map((x) => x.e));
+    if (!lines.length) return setHint(PEDAL_HINT);
+    const has = lines.every((l) => l[0].pedal && l[l.length - 1].pedalEnd && l.slice(1).every((e) => !e.pedal));
+    commit(() => {
+      for (const l of lines) {
+        for (const e of l) {
+          delete e.pedal;
+          delete e.pedalEnd;
+        }
+        if (has) continue;
+        l[0].pedal = true;
+        l[l.length - 1].pedalEnd = true;
+      }
+    });
+    setHint(`Pedal ${has ? 'removed' : 'added'}.`);
+    return;
+  }
+  if (!selection) return;
+  if (!hasPedal(selection.part)) return setHint(PEDAL_HINT);
+  const at = selection;
+  let message = '';
+  commit(() => { message = togglePedal(score, at); });
+  if (message) setHint(`${message}.`);
 }
 
 // ---------- Ranges ----------
@@ -535,8 +590,12 @@ function spanCmd(kind: 'slur' | Hairpin) {
   if (message) setHint(`${message}.`);
 }
 
-/** A letter key: the note nearest the one before (dir: the one above or below it instead, with Alt). */
-function letter(step: Step, addToChord: boolean, dir: 1 | -1 | 0 = 0) {
+/**
+ * A letter key: the note nearest the one before (dir: the one above or below it instead, with Alt).
+ * addToChord: add it to the selected chord, above its highest note ('top'), or above or below the
+ * chord note selected on its own ('above', 'below'; the chord's highest or lowest when there isn't one).
+ */
+function letter(step: Step, addToChord: false | 'top' | 'above' | 'below', dir: 1 | -1 | 0 = 0) {
   const at = inputMode ? cursor : selection;
   if (!at) return;
   if (isKit(at)) {
@@ -550,9 +609,19 @@ function letter(step: Step, addToChord: boolean, dir: 1 | -1 | 0 = 0) {
   if (addToChord) {
     const e = selectedEvent();
     if (!e || e.rest) return;
-    const top = [...e.notes].map((n) => toDisplay(n.pitch, d)).sort((a, b) => diatonic(b) - diatonic(a))[0];
-    let p: Pitch = { step, octave: top.octave, alter: keyAlter(d.keyFifths, step) };
-    while (diatonic(p) <= diatonic(top)) p = { ...p, octave: p.octave + 1 };
+    const shown = e.notes.map((n) => toDisplay(n.pitch, d));
+    const one = chosenHeads(e);
+    const below = addToChord === 'below';
+    const ref = addToChord !== 'top' && one.length === 1
+      ? shown[one[0]]
+      : [...shown].sort((a, b) => (below ? diatonic(a) - diatonic(b) : diatonic(b) - diatonic(a)))[0];
+    // The nearest one strictly above (or below) the reference note.
+    let p: Pitch = { step, octave: ref.octave, alter: keyAlter(d.keyFifths, step) };
+    if (below) {
+      while (diatonic(p) >= diatonic(ref)) p = { ...p, octave: p.octave - 1 };
+    } else {
+      while (diatonic(p) <= diatonic(ref)) p = { ...p, octave: p.octave + 1 };
+    }
     addHead({ pitch: fromDisplay(p, d) });
     return;
   }
@@ -577,6 +646,7 @@ function addHead(head: NoteHead) {
   if (!e || e.rest) return;
   if (e.notes.some((n) => midiOf(n.pitch) === midiOf(head.pitch) && n.sound === head.sound)) return;
   if (selection && !playable(selection.part, [head.pitch])) return;
+  if (selection) headSel = { at: locKey(selection), index: e.notes.length };
   commit(() => e.notes.push(head));
   preview();
 }
@@ -593,9 +663,10 @@ function transposeSelection(dir: 1 | -1, byOctave: boolean) {
   const e = selectedEvent();
   if (!e || e.rest || !selection) return;
   const sel = selection;
+  const chosen = chosenHeads(e);
   if (isKit(sel)) {
     commit(() => {
-      for (const n of e.notes) {
+      for (const n of chosen.map((i) => e.notes[i])) {
         const i = KIT_SOUNDS.findIndex((k) => k.key === n.sound);
         const k = KIT_SOUNDS[(i + dir + KIT_SOUNDS.length) % KIT_SOUNDS.length];
         Object.assign(n, kitHead(k.key));
@@ -606,13 +677,22 @@ function transposeSelection(dir: 1 | -1, byOctave: boolean) {
     return;
   }
   const d = displayFor(score, sel.part, concert, sel.measure);
-  const moved = e.notes.map((n) => {
-    const shown = toDisplay(n.pitch, d);
+  const moved = chosen.map((i) => {
+    const shown = toDisplay(e.notes[i].pitch, d);
     return fromDisplay(byOctave ? octave(shown, dir) : chromatic(shown, dir), d);
   });
-  if (!playable(sel.part, moved)) return;
-  commit(() => e.notes.forEach((n, i) => (n.pitch = moved[i])));
+  if (!playable(sel.part, moved) || clashes(e, chosen, moved)) return;
+  commit(() => chosen.forEach((i, j) => (e.notes[i].pitch = moved[j])));
   preview();
+}
+
+/** Moving one note of a chord onto another note already in it is refused. */
+function clashes(e: Event, chosen: number[], moved: Pitch[]): boolean {
+  if (chosen.length === e.notes.length) return false;
+  const others = new Set(e.notes.filter((_, i) => !chosen.includes(i)).map((n) => midiOf(n.pitch)));
+  if (!moved.some((p) => others.has(midiOf(p)))) return false;
+  setHint('That note is already in the chord.');
+  return true;
 }
 
 function setAccidental(alter: number) {
@@ -621,9 +701,10 @@ function setAccidental(alter: number) {
   const e = selectedEvent();
   if (!e || e.rest || !selection || isKit(selection)) return;
   const d = displayFor(score, selection.part, concert, selection.measure);
-  const changed = e.notes.map((n) => fromDisplay({ ...toDisplay(n.pitch, d), alter }, d));
-  if (!playable(selection.part, changed)) return;
-  commit(() => e.notes.forEach((n, i) => (n.pitch = changed[i])));
+  const chosen = chosenHeads(e);
+  const changed = chosen.map((i) => fromDisplay({ ...toDisplay(e.notes[i].pitch, d), alter }, d));
+  if (!playable(selection.part, changed) || clashes(e, chosen, changed)) return;
+  commit(() => chosen.forEach((i, j) => (e.notes[i].pitch = changed[j])));
   preview();
 }
 
@@ -637,7 +718,7 @@ function setDuration(dur: DurationValue) {
       const at = selection;
       commit(() => {
         const r = write(score, at, dur, e.fullBar ? 0 : e.dots, e.rest ? null : e.notes, {
-          articulations: e.articulations, dynamic: e.dynamic, technique: e.technique,
+          articulations: e.articulations, arpeggio: e.arpeggio, dynamic: e.dynamic, technique: e.technique, pedal: e.pedal, pedalEnd: e.pedalEnd,
         });
         selection = snap(r.first);
       });
@@ -657,7 +738,7 @@ function toggleDot() {
       dots = newDots;
       commit(() => {
         const r = write(score, at, e.dur, newDots, e.rest ? null : e.notes, {
-          articulations: e.articulations, dynamic: e.dynamic, technique: e.technique,
+          articulations: e.articulations, arpeggio: e.arpeggio, dynamic: e.dynamic, technique: e.technique, pedal: e.pedal, pedalEnd: e.pedalEnd,
         });
         selection = snap(r.first);
       });
@@ -694,6 +775,16 @@ function artCmd(a: Articulation) {
   const r = rangeBounds();
   if (r) return rangeArticulation(r, a);
   markCmd((ev) => toggleArticulation(ev, a));
+}
+
+/** R: roll the selected chord, or every chord selected (again, to stop rolling them). */
+function arpeggioCmd() {
+  const r = rangeBounds();
+  const chords = (r ? rangeNotes(r).map(({ e }) => e) : [selectedEvent()]).filter((e): e is Event => !!e && !e.rest && e.notes.length > 1);
+  if (!chords.length) return setHint('A rolled chord needs two notes or more: Shift+letter adds one.');
+  const on = !chords.every((e) => e.arpeggio);
+  commit(() => chords.forEach((e) => (on ? (e.arpeggio = true) : delete e.arpeggio)));
+  setHint(on ? 'Rolled: its notes play quickly from the bottom up.' : 'Not rolled.');
 }
 
 function markCmd(fn: (e: Event) => void, notesOnly = true) {
@@ -774,6 +865,7 @@ function toggleInput(on = !inputMode) {
   if (on) range = null;
   slurMode = false;
   hairpinMode = null;
+  pedalMode = false;
   afterTriplet = null;
   if (inputMode) {
     cursor = selection ? { ...selection } : score.parts.length ? { part: 0, staff: 0, measure: 0, tick: 0 } : null;
@@ -1053,6 +1145,14 @@ async function openText(text: string, handle: FileSystemFileHandleLike | null) {
 
 // ---------- Rendering ----------
 
+/** Where a chord note sits among the chord's heads from the bottom up, as they're drawn. */
+function headRank(e: Event, index: number): number {
+  const kit = isKit(selection);
+  const d = selection ? displayFor(score, selection.part, concert, selection.measure) : null;
+  const pos = e.notes.map((n) => diatonic(kit ? KIT_SOUNDS.find((k) => k.key === n.sound)?.pos ?? n.pitch : d ? toDisplay(n.pitch, d) : n.pitch));
+  return e.notes.map((_, i) => i).sort((a, b) => pos[a] - pos[b]).indexOf(index);
+}
+
 function render() {
   selection = snap(selection);
   if (inputMode && cursor && cursor.measure >= score.measures) appendMeasures(score, 1);
@@ -1071,7 +1171,9 @@ function render() {
     const b = locAt(score, 0, 0, r.end);
     hl = { staves: r.staves, from: [a.measure, a.tick], to: [b.measure, b.tick] };
   }
-  view.highlight(selection, inputMode ? cursor : null, hl);
+  const sel = selectedEvent();
+  if (headSel && (r || !selection || !sel || headSel.at !== locKey(selection) || headSel.index >= sel.notes.length || sel.notes.length < 2)) headSel = null;
+  view.highlight(selection, inputMode ? cursor : null, hl, headSel && sel ? headRank(sel, headSel.index) : null);
   if (!score.parts.length) {
     systemsEl.innerHTML = '<p class="empty-score">No instruments yet. Use <b>Instruments</b> to add some.</p>';
   }
@@ -1105,6 +1207,8 @@ function renderToolbar() {
   tb.querySelector('[data-cmd="slur"]')!.classList.toggle('active', inputMode && slurMode);
   tb.querySelector('[data-cmd="cresc"]')!.classList.toggle('active', inputMode && hairpinMode === 'cresc');
   tb.querySelector('[data-cmd="dim"]')!.classList.toggle('active', inputMode && hairpinMode === 'dim');
+  tb.querySelector('[data-cmd="arpeggio"]')!.classList.toggle('active', !!e?.arpeggio);
+  tb.querySelector('[data-cmd="pedal"]')!.classList.toggle('active', inputMode ? pedalMode : !!e?.pedal);
   tb.querySelectorAll<HTMLButtonElement>('[data-art]').forEach((b) =>
     b.classList.toggle('active', !!e?.articulations?.includes(b.dataset.art as Articulation)));
   tb.querySelectorAll<HTMLButtonElement>('[data-dyn]').forEach((b) => b.classList.toggle('active', e?.dynamic === b.dataset.dyn));
@@ -1155,7 +1259,7 @@ function renderStatus() {
   }
   if (!hintLocked) {
     $('hint').innerHTML = inputMode
-      ? '<kbd>A</kbd>–<kbd>G</kbd> notes · <kbd>Shift</kbd>+letter adds to chord · <kbd>Alt</kbd>(+<kbd>Shift</kbd>)+letter below (above) · <kbd>2</kbd>–<kbd>7</kbd> length · <kbd>.</kbd> dot · <kbd>0</kbd> rest · <kbd>T</kbd> tie · <kbd>S</kbd> slur · <kbd>↑</kbd><kbd>↓</kbd> pitch · <kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd> octave · <kbd>Esc</kbd> done'
+      ? '<kbd>A</kbd>–<kbd>G</kbd> notes · <kbd>Shift</kbd>+letter adds to chord (then <kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd> moves just it) · <kbd>Alt</kbd>(+<kbd>Ctrl</kbd>)+letter below (above) · <kbd>Alt</kbd>+<kbd>Shift</kbd>(+<kbd>Ctrl</kbd>)+letter adds below (above) in chord · <kbd>2</kbd>–<kbd>7</kbd> length · <kbd>.</kbd> dot · <kbd>0</kbd> rest · <kbd>T</kbd> tie · <kbd>S</kbd> slur · <kbd>P</kbd> pedal · <kbd>R</kbd> roll chord · <kbd>↑</kbd><kbd>↓</kbd> pitch · <kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd> octave · <kbd>Esc</kbd> done'
       : r
         ? '<kbd>↑</kbd><kbd>↓</kbd> transpose · <kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd> octave · <kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>X</kbd> <kbd>V</kbd> copy, cut, paste · <kbd>Q</kbd> <kbd>W</kbd> halve, double · <kbd>Del</kbd> clear · <kbd>Esc</kbd> deselect'
         : '<kbd>N</kbd> to write notes · click to select · <kbd>Shift</kbd>+click or <kbd>Shift</kbd>+arrows select more · <kbd>Space</kbd> plays from the selection';
@@ -1333,6 +1437,16 @@ systemsEl.addEventListener('pointerdown', (ev) => {
   if (ev.ctrlKey || ev.metaKey) return selectBar(loc);
   range = null;
   selection = loc;
+  headSel = null;
+  const e = eventAt(score, loc)?.event;
+  if (e && !e.rest && e.notes.length > 1) {
+    // On a chord, the note clicked is chosen on its own (anywhere else on it, like its stem, chooses the whole chord).
+    const shown = diatonic(pitchAtY(hit, y));
+    const pos = e.notes.map((n) => diatonic(hit.display.def.kit ? KIT_SOUNDS.find((k) => k.key === n.sound)?.pos ?? n.pitch : toDisplay(n.pitch, hit.display)));
+    const near = pos.map((p) => Math.abs(p - shown));
+    const best = near.indexOf(Math.min(...near));
+    if (near[best] <= 1) headSel = { at: locKey(loc), index: best };
+  }
   render();
   preview();
 });
@@ -1347,6 +1461,17 @@ window.addEventListener('keydown', (e) => {
   if (t instanceof Element && t.closest('input, select, textarea, [contenteditable="true"], dialog')) return;
   const ctrl = e.ctrlKey || e.metaKey;
   const k = e.key;
+
+  // Alt+letter writes the note below the one before, Alt+Ctrl+letter the one above;
+  // Alt+Shift+letter adds the note below to the chord, Alt+Ctrl+Shift+letter the one above
+  // (below or above the chord note selected on its own, or else the chord's lowest or highest).
+  if (e.altKey && /^Key[A-G]$/.test(e.code)) {
+    const step = e.code.slice(3) as Step;
+    if (e.shiftKey) letter(step, ctrl ? 'above' : 'below');
+    else letter(step, false, ctrl ? 1 : -1);
+    e.preventDefault();
+    return;
+  }
 
   if (ctrl) {
     const lower = k.toLowerCase();
@@ -1394,11 +1519,12 @@ window.addEventListener('keydown', (e) => {
   else if (e.shiftKey && (k === 'V' || k === 'v')) artCmd('accent');
   else if (e.shiftKey && (k === 'O' || k === 'o')) artCmd('marcato');
   else if (e.altKey && (e.code === 'Digit3' || k === '3')) tripletCmd();
-  else if (e.altKey && /^Key[A-G]$/.test(e.code)) letter(e.code.slice(3) as Step, false, e.shiftKey ? 1 : -1);
-  else if (/^[a-gA-G]$/.test(k)) letter(k.toUpperCase() as Step, e.shiftKey);
+  else if (/^[a-gA-G]$/.test(k)) letter(k.toUpperCase() as Step, e.shiftKey ? 'top' : false);
   else if (k === 's' && !e.shiftKey) spanCmd('slur');
   else if (k === '<') spanCmd('cresc');
   else if (k === '>') spanCmd('dim');
+  else if (k === 'p' || k === 'P') pedalCmd();
+  else if (k === 'r' || k === 'R') arpeggioCmd();
   else if (k in DUR_KEYS) setDuration(DUR_KEYS[k]);
   else if (k === '.') toggleDot();
   else if (k === '0') restCmd();
@@ -1424,6 +1550,12 @@ window.addEventListener('keydown', (e) => {
 function restCmd2() {
   const r = rangeBounds();
   if (r) return commit(() => r.staves.forEach(([p, st]) => clearRange(score, p, st, r.start, r.end)));
+  const e = selectedEvent();
+  const chosen = e ? chosenHeads(e) : [];
+  if (e && chosen.length === 1 && e.notes.length > 1) {
+    headSel = null;
+    return commit(() => e.notes.splice(chosen[0], 1));
+  }
   if (selection) commit(() => eraseAt(score, selection!));
 }
 
@@ -1491,6 +1623,7 @@ function buildToolbar() {
   toolButton(arts, 'Tenuto (held full length)|Shift+N', glyphIcon('\uE4A4', 32), { art: 'tenuto' });
   toolButton(arts, 'Accent|Shift+V', glyphIcon('\uE4A0', 28), { art: 'accent' });
   toolButton(arts, 'Marcato (strong accent)|Shift+O', glyphIcon('\uE4AC', 28), { art: 'marcato' });
+  toolButton(arts, 'Rolled chord (arpeggio)|R', glyphIcon('\uE63C', 30), { cmd: 'arpeggio' });
   for (const d of ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'sfz', 'fp'] as Dynamic[]) {
     toolButton($('dynamics-bar'), DYN_LABEL[d], glyphIcon(dynamicGlyphs(d), 25), { dyn: d });
   }
@@ -1501,6 +1634,7 @@ function buildToolbar() {
   toolButton($('dynamics-bar'), 'Diminuendo (getting softer)|>', hairpin(false), { cmd: 'dim' });
   for (const t of TECHNIQUES) toolButton($('techniques'), TECH_LABEL[t], t, { tech: t }).classList.add('tech');
   toolButton($('techniques'), "Vibraphone motor (on or off)", 'motor', { cmd: 'motor' }).classList.add('tech');
+  toolButton($('techniques'), 'Sustain pedal (piano, celesta, vibraphone)|P', glyphIcon('\uE650', 25), { cmd: 'pedal' });
 
   const techItem = (t: Technique, e: Event | null) => ({
     label: `${t}  ·  ${TECH_LABEL[t].replace(/ \(.*\)/, '')}`,
@@ -1593,6 +1727,8 @@ function runCmd(cmd: string | undefined) {
     case 'triplet': return tripletCmd();
     case 'cresc': return spanCmd('cresc');
     case 'dim': return spanCmd('dim');
+    case 'pedal': return pedalCmd();
+    case 'arpeggio': return arpeggioCmd();
     case 'motor': {
       const e = selectedEvent();
       openMenu(document.querySelector<HTMLElement>('[data-cmd="motor"]')!, VIBRAPHONE_TECHNIQUES.map((t) => ({

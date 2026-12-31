@@ -40,6 +40,8 @@ export interface Event {
   rest: boolean;
   notes: NoteHead[]; // empty for rests; several for chords
   articulations?: Articulation[];
+  /** A rolled chord (arpeggio): its notes are played one after another, quickly, from the bottom up. */
+  arpeggio?: boolean;
   dynamic?: Dynamic;
   technique?: Technique;
   /** A whole-bar rest: drawn as a centred whole rest, lasting the whole bar in any time signature. */
@@ -50,6 +52,12 @@ export interface Event {
   /** A hairpin starts here and runs to the next hairpinEnd on the staff. */
   hairpin?: Hairpin;
   hairpinEnd?: boolean;
+  /**
+   * The sustain pedal goes down at the start of this event, and comes up at
+   * the end of the next event with pedalEnd on the staff (which can be this one).
+   */
+  pedal?: boolean;
+  pedalEnd?: boolean;
   /**
    * Part of a tuplet: `n` notes in the time of `of` (a triplet is 3 in the time of 2).
    * Every event of one tuplet shares its id, and they sit together in one bar.

@@ -114,6 +114,16 @@ TARGET_DB = {
     "violin-solo": -21, "violins": -17, "violins-2": -18, "viola-solo": -21, "violas": -18,
     "cello-solo": -21, "cellos": -18, "basses": -19,
 }
+# Libraries whose dynamic layers were each recorded (or saved) at full level:
+# each velocity band's volume (dB), by (lovel, hivel), so soft playing is soft.
+# Sonatina's grand piano is peak-normalised throughout, so its pp was as loud as its ff.
+BAND_VOLUME = {
+    "grand-piano": {(1, 40): -15.0, (41, 67): -11.0, (68, 84): -7.0, (85, 100): -3.5, (101, 127): 0.0},
+}
+# The shortest release (seconds) a note may have when it's let go: some
+# mappings set theirs with controllers we don't read, leaving a click.
+MIN_RELEASE = {"grand-piano": 0.7}
+
 SHORT_ARTICULATIONS = {"staccato", "pizzicato"}
 PERCUSSIVE = {"timpani", "percussion", "glockenspiel", "crotales", "xylophone", "vibraphone", "marimba",
               "tubular-bells", "celesta", "harp", "grand-piano", "piano", "harpsichord"}
@@ -296,6 +306,11 @@ def main(selected: list[str]) -> int:
                         continue
                     if src not in rates:
                         rates[src] = sample_rate(src)
+                    band = BAND_VOLUME.get(inst_id, {}).get((reg["lovel"], reg["hivel"]))
+                    if band is not None:
+                        reg["volume"] = reg.get("volume", 0.0) + band
+                    if inst_id in MIN_RELEASE:
+                        reg["release"] = max(reg.get("release", 0.001), MIN_RELEASE[inst_id])
                     reg["file"] = slug(root, src, prefix)
                     reg["rate"] = rates[src]
                     jobs[src] = OUT / inst_id / reg["file"]
